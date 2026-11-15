@@ -6,13 +6,13 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export function newTicketCode() {
   const bytes = crypto.randomBytes(10);
-  let out = "JV-"; // tickets issued before the rename start with "EG-" and still work
+  let out = "L4E-"; // older tickets start with "EG-" or "JV-" and still work
   for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
   return out;
 }
 
 export function newReference() {
-  return "JV_" + Date.now().toString(36) + "_" + crypto.randomBytes(5).toString("hex");
+  return "L4E_" + Date.now().toString(36) + "_" + crypto.randomBytes(5).toString("hex");
 }
 
 /**

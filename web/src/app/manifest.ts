@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** Makes Jiivent installable ("Add to Home Screen") so it opens full-screen like an app. */
+/** Makes Look4Event installable ("Add to Home Screen") so it opens full-screen like an app. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Jiivent: OOU events and tickets",
-    short_name: "Jiivent",
+    name: "Look4Event: OOU events and tickets",
+    short_name: "Look4Event",
     description: "Discover OOU parties, concerts and programs and get your ticket in seconds.",
     id: "/",
     start_url: "/",

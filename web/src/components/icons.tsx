@@ -461,3 +461,16 @@ export const BadgeCheckIcon = (p: IconProps) => (
     <path d="m9 12 2 2 4-4" />
   </Svg>
 );
+
+/** The Look4Event mark: a magnifying glass with a sparkle in the lens ("find something exciting"). */
+export const LookIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="10.5" cy="10.5" r="7" />
+    <path d="m15.6 15.6 5.4 5.4" />
+    <path
+      d="M10.5 7.2 11.35 9.65 13.8 10.5 11.35 11.35 10.5 13.8 9.65 11.35 7.2 10.5 9.65 9.65Z"
+      fill="currentColor"
+      strokeWidth={1}
+    />
+  </Svg>
+);

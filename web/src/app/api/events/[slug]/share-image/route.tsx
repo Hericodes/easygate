@@ -98,7 +98,7 @@ const BADGE_W = 230;
 const BADGE_H = 56;
 let badgePromise: Promise<Buffer> | null = null;
 
-/** The small "Jiivent" pill as a transparent PNG (the same for every event, so it's made once). */
+/** The small "Look4Event" pill as a transparent PNG (the same for every event, so it's made once). */
 function badge(): Promise<Buffer> {
   badgePromise ??= (async () => {
     const fonts = await loadFonts();
@@ -113,7 +113,7 @@ function badge(): Promise<Buffer> {
             fontFamily: fonts.length ? "Jakarta" : undefined,
           }}
         >
-          <Brand label="Jiivent" small />
+          <Brand label="Look4Event" small />
         </div>
       ),
       { width: BADGE_W, height: BADGE_H, fonts: fonts.length ? fonts : undefined },
@@ -290,8 +290,8 @@ async function detailsCard(event: {
   return sharp(Buffer.from(await image.arrayBuffer())).jpeg({ quality: 82 }).toBuffer();
 }
 
-/** The Jiivent badge: ticket mark plus a label. */
-function Brand({ label = "Tickets on Jiivent", small = false }: { label?: string; small?: boolean }) {
+/** The Look4Event badge: magnifying-glass mark plus a label. */
+function Brand({ label = "Tickets on Look4Event", small = false }: { label?: string; small?: boolean }) {
   const mark = small ? 38 : 44;
   return (
     <div
@@ -326,10 +326,13 @@ function Brand({ label = "Tickets on Jiivent", small = false }: { label?: string
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-          <path d="M13 5v2" />
-          <path d="M13 17v2" />
-          <path d="M13 11v2" />
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m15.6 15.6 5.4 5.4" />
+          <path
+            d="M10.5 7.2 11.35 9.65 13.8 10.5 11.35 11.35 10.5 13.8 9.65 11.35 7.2 10.5 9.65 9.65Z"
+            fill="#ffffff"
+            strokeWidth="1"
+          />
         </svg>
       </div>
       <div style={{ display: "flex", marginLeft: small ? 10 : 12, fontSize: small ? 23 : 26, color: "#ffffff" }}>{label}</div>

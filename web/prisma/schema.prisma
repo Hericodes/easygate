@@ -1,4 +1,4 @@
-// Jiivent data model (PostgreSQL, e.g. Neon).
+// Look4Event data model (PostgreSQL, e.g. Neon).
 
 generator client {
   provider = "prisma-client-js"
