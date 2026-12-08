@@ -43,16 +43,16 @@ export default function Countdown({
 
   const box =
     tone === "dark"
-      ? "bg-white/15 text-white ring-white/25 backdrop-blur-md"
-      : "bg-brand-50 text-brand-700 ring-brand-100";
-  const label = tone === "dark" ? "text-white/75" : "text-muted";
+      ? "bg-page/10 text-page ring-page/20"
+      : "bg-paper text-ink ring-line";
+  const label = tone === "dark" ? "text-page/60" : "text-muted";
 
   return (
     <div role="timer" aria-label={`Starts in ${days} days, ${hours} hours and ${mins} minutes`} className="flex gap-2">
       {units.map(([value, unit]) => (
-        <div key={unit} className={`min-w-[3.4rem] rounded-2xl px-2 py-2 text-center ring-1 ${box}`}>
-          <p className="text-xl font-extrabold leading-none tabular-nums">{String(value).padStart(2, "0")}</p>
-          <p className={`mt-1 text-[10px] font-bold uppercase tracking-wider ${label}`}>{unit}</p>
+        <div key={unit} className={`min-w-[3.6rem] rounded-lg px-2 py-2 text-center ring-1 ${box}`}>
+          <p className="font-display text-2xl font-medium leading-none tabular-nums">{String(value).padStart(2, "0")}</p>
+          <p className={`mt-1 text-[10px] font-semibold uppercase tracking-wider ${label}`}>{unit}</p>
         </div>
       ))}
     </div>
@@ -63,7 +63,7 @@ function Pill({ children, live, tone }: { children: React.ReactNode; live?: bool
   return (
     <span
       className={`inline-flex w-fit items-center gap-2 rounded-full px-3.5 py-2 text-sm font-semibold ${
-        tone === "dark" ? "bg-white/20 text-white backdrop-blur-md" : "bg-brand-50 text-brand-700"
+        tone === "dark" ? "bg-page/10 text-page" : "bg-sand text-ink"
       }`}
     >
       {live && (

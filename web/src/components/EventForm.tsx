@@ -98,11 +98,11 @@ export default function EventForm({ autoApprove = false }: { autoApprove?: boole
             + Add type
           </button>
         </div>
-        <p className="text-sm text-zinc-500">Set price to 0 for free tickets.</p>
+        <p className="text-sm text-muted">Set price to 0 for free tickets.</p>
         {ticketTypes.map((t, i) => (
           <div
             key={i}
-            className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-2xl border border-zinc-100 p-3 sm:grid-cols-[1fr_110px_90px_auto] sm:rounded-none sm:border-0 sm:p-0"
+            className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[1fr_110px_90px_auto] sm:rounded-none sm:border-0 sm:p-0"
           >
             {/* On phones every row shows its labels; on wider screens only the first row does. */}
             <div className="col-span-3 sm:col-span-1">

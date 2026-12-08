@@ -104,7 +104,7 @@ export default function FlyerUpload({ onBusy }: { onBusy?: (busy: boolean) => vo
           </>
         ) : (
           <span className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-            <span className="primary-gradient grid h-14 w-14 place-items-center rounded-2xl text-white shadow-lg shadow-brand-600/30 transition group-hover:scale-105">
+            <span className="primary-gradient grid h-14 w-14 place-items-center rounded-2xl text-white transition group-hover:scale-105">
               <ImagePlusIcon className="h-7 w-7" />
             </span>
             <span className="mt-1 text-sm font-bold text-ink">Upload flyer</span>
@@ -114,7 +114,7 @@ export default function FlyerUpload({ onBusy }: { onBusy?: (busy: boolean) => vo
           </span>
         )}
         {busy && (
-          <span className="absolute inset-0 grid place-items-center bg-[#0b0420]/55 backdrop-blur-[2px]">
+          <span className="absolute inset-0 grid place-items-center bg-[#0b0420]/55">
             <span className="flex flex-col items-center gap-2 text-xs font-semibold text-white">
               <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/30 border-t-white" />
               Uploading…

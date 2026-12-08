@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { CrowdSilhouette, GateSilhouette } from "./Art";
-import { LockIcon, PartyIcon, TicketIcon, ZapIcon } from "./icons";
+import { Wordmark } from "./Logo";
+import { LockIcon, TicketIcon, ZapIcon } from "./icons";
 
 const GOOGLE_ERRORS: Record<string, string> = {
   "google-cancelled": "Google sign-in was cancelled.",
@@ -54,42 +54,32 @@ export default function AuthForm({
   }
 
   return (
-    <div className="animate-fade-up mx-auto grid max-w-5xl overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-30px_rgb(59_7_100/0.4)] ring-1 ring-line lg:grid-cols-[1fr_1.05fr]">
+    <div className="animate-fade-up mx-auto grid max-w-5xl overflow-hidden rounded-2xl border border-line bg-paper lg:grid-cols-[1fr_1.05fr]">
       {/* Brand panel (large screens) */}
-      <div className="hero-surface relative isolate hidden overflow-hidden p-10 text-white lg:flex lg:flex-col lg:justify-between">
-        <GateSilhouette className="absolute right-6 top-8 -z-10 h-40 w-56 text-white/[0.12]" />
-        <CrowdSilhouette className="absolute inset-x-0 bottom-0 -z-10 h-28 w-full text-[#12042a]/80" />
-        <span
-          aria-hidden
-          className="animate-float absolute right-12 top-48 grid h-16 w-16 place-items-center rounded-2xl bg-white/15 shadow-xl ring-1 ring-white/25 backdrop-blur-md"
-          style={{ "--r": "-12deg" } as React.CSSProperties}
-        >
-          <TicketIcon className="h-8 w-8" />
-        </span>
-        <span
-          aria-hidden
-          className="animate-float absolute bottom-48 right-24 grid h-14 w-14 place-items-center rounded-2xl bg-white/15 shadow-xl ring-1 ring-white/25 backdrop-blur-md"
-          style={{ animationDelay: "-3s", "--r": "10deg" } as React.CSSProperties}
-        >
-          <PartyIcon className="h-7 w-7" />
-        </span>
-        <div className="relative pt-14">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-200">Look4Event</p>
-          <p className="mt-2 text-4xl font-extrabold leading-tight">
-            {mode === "login" ? "Welcome back to the gate" : "Your OOU plans start here"}
+      <div className="hero-surface grain hidden p-10 text-page lg:flex lg:flex-col lg:justify-between">
+        <Wordmark light />
+        <div>
+          <p className="font-display text-5xl font-medium leading-[1.05]">
+            {mode === "login" ? (
+              <>
+                Welcome <em className="font-normal text-[#e8c99b]">back.</em>
+              </>
+            ) : (
+              <>
+                Your OOU plans <em className="font-normal text-[#e8c99b]">start here.</em>
+              </>
+            )}
           </p>
-          <p className="mt-3 max-w-sm text-white/80">
+          <p className="mt-4 max-w-sm text-page/65">
             {mode === "login"
-              ? "Your tickets, your events, all in one place."
+              ? "Your tickets and events, all in one place."
               : "Discover what's on at OOU and never miss a good event."}
           </p>
         </div>
-        <ul className="relative space-y-3 text-sm font-medium">
+        <ul className="space-y-3 border-t border-page/15 pt-6 text-sm text-page/80">
           {PERKS.map(({ Icon, text }) => (
             <li key={text} className="flex items-center gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/20 backdrop-blur">
-                <Icon className="h-4 w-4" />
-              </span>
+              <Icon className="h-4 w-4 text-[#e8c99b]" />
               {text}
             </li>
           ))}
@@ -98,10 +88,10 @@ export default function AuthForm({
 
       {/* Form */}
       <div className="p-6 sm:p-10">
-        <h1 className="font-display text-3xl font-bold tracking-tight">
+        <h1 className="text-4xl font-medium">
           {mode === "login" ? "Log in" : "Create your account"}
         </h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-2 text-sm text-muted">
           {mode === "login"
             ? "Get tickets and see your passes."
             : "It takes 30 seconds. Then grab your first ticket to OOU events."}
@@ -114,10 +104,10 @@ export default function AuthForm({
               <GoogleIcon />
               Continue with Google
             </a>
-            <div className="my-5 flex items-center gap-3 text-xs uppercase text-zinc-400">
-              <span className="h-px flex-1 bg-zinc-200" />
+            <div className="my-5 flex items-center gap-3 text-xs uppercase text-muted">
+              <span className="h-px flex-1 bg-sand" />
               or with email
-              <span className="h-px flex-1 bg-zinc-200" />
+              <span className="h-px flex-1 bg-sand" />
             </div>
           </>
         )}
@@ -160,7 +150,7 @@ export default function AuthForm({
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-zinc-500">
+        <p className="mt-6 text-center text-sm text-muted">
           {mode === "login" ? (
             <>
               New here?{" "}
@@ -177,7 +167,7 @@ export default function AuthForm({
             </>
           )}
         </p>
-        <p className="mt-2 text-center text-sm text-zinc-500">
+        <p className="mt-2 text-center text-sm text-muted">
           Want to sell tickets for your event?{" "}
           <Link href="/organizers/apply" className="font-semibold text-brand-600 hover:underline">
             Apply to be an organizer

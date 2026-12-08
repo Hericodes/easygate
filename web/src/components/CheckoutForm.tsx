@@ -73,7 +73,7 @@ export default function CheckoutForm({
                   />
                   <span
                     className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${
-                      active ? "primary-gradient border-transparent text-white" : "border-zinc-300"
+                      active ? "primary-gradient border-transparent text-white" : "border-[#cfc1ab]"
                     }`}
                   >
                     {active && <CheckIcon className="animate-pop h-3.5 w-3.5" strokeWidth={3} />}

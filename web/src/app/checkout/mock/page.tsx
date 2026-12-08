@@ -32,7 +32,7 @@ export default async function MockCheckout({
         real Paystack checkout.
       </div>
       <div className="card p-6">
-        <p className="text-sm text-zinc-500">You&apos;re paying for</p>
+        <p className="text-sm text-muted">You&apos;re paying for</p>
         <h1 className="text-xl font-bold">{order.event.title}</h1>
         <p className="mt-1 text-sm">
           {order.quantity} × {order.ticketType.name}

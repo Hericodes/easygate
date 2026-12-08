@@ -1,19 +1,14 @@
-const GRADIENTS = [
-  "from-brand-600 to-purple-500",
-  "from-purple-500 to-pink-500",
-  "from-brand-800 to-brand-500",
-  "from-pink-500 to-orange-400",
-  "from-indigo-500 to-brand-600",
-];
+// Flat, warm initials colours (stable per name).
+const TONES = ["bg-brand-600", "bg-[#8a5a2b]", "bg-pine", "bg-[#9c3d1f]", "bg-[#3f382f]"];
 
 const SIZES = {
   sm: "h-8 w-8 text-xs",
-  md: "h-11 w-11 text-sm",
+  md: "h-10 w-10 text-sm",
   lg: "h-20 w-20 text-2xl ring-4",
   xl: "h-28 w-28 text-4xl ring-4 sm:h-32 sm:w-32",
 };
 
-/** The profile photo, or initials in a colourful circle (the colour is stable per name). */
+/** The profile photo, or initials on a flat warm colour (stable per name). */
 export default function Avatar({
   name,
   src,
@@ -43,11 +38,11 @@ export default function Avatar({
           alt={name}
           loading="lazy"
           decoding="async"
-          className={`rounded-full bg-brand-50 object-cover shadow-md ring-2 ring-white ${SIZES[size]}`}
+          className={`rounded-full bg-sand object-cover ring-2 ring-page ${SIZES[size]}`}
         />
       ) : (
         <span
-          className={`grid place-items-center rounded-full bg-linear-to-br font-bold text-white shadow-md ring-2 ring-white ${GRADIENTS[hash % GRADIENTS.length]} ${SIZES[size]}`}
+          className={`grid place-items-center rounded-full font-semibold text-white ring-2 ring-page ${TONES[hash % TONES.length]} ${SIZES[size]}`}
         >
           {initials}
         </span>

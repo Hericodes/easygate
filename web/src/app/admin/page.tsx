@@ -10,7 +10,7 @@ import {
   CalendarIcon,
   ChevronRightIcon,
   CircleCheckIcon,
-  SparklesIcon,
+  BadgeCheckIcon,
   TicketIcon,
   UsersIcon,
 } from "@/components/icons";
@@ -61,7 +61,7 @@ export default async function AdminOverview() {
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
         <StatTile label="Users" value={users.toLocaleString()} hint={`${newUsers} new this week`} icon={<UsersIcon className="h-5 w-5" />} />
-        <StatTile label="Organizers" value={organizers.toLocaleString()} icon={<SparklesIcon className="h-5 w-5" />} delay={40} />
+        <StatTile label="Organizers" value={organizers.toLocaleString()} icon={<BadgeCheckIcon className="h-5 w-5" />} delay={40} />
         <StatTile label="Live events" value={liveEvents.toLocaleString()} icon={<CalendarIcon className="h-5 w-5" />} delay={80} />
         <StatTile label="Tickets issued" value={tickets.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} delay={120} />
         <StatTile label="Revenue" value={money(revenue._sum.amountKobo ?? 0)} hint="Paid orders" icon={<BanknoteIcon className="h-5 w-5" />} delay={160} />
@@ -87,7 +87,7 @@ export default async function AdminOverview() {
                         {e.organizer.name} · {eventDate(e.startsAt)} · submitted {timeAgo(e.createdAt)}
                       </p>
                     </div>
-                    <ChevronRightIcon className="h-4 w-4 text-zinc-300 group-hover:text-brand-600" />
+                    <ChevronRightIcon className="h-4 w-4 text-[#c9bba6] group-hover:text-brand-600" />
                   </Link>
                 </li>
               ))}
@@ -105,7 +105,7 @@ export default async function AdminOverview() {
                 <li key={a.id}>
                   <Link href="/admin/applications" className="group flex items-center gap-3 px-5 py-3 transition-colors hover:bg-brand-50/50">
                     <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-600">
-                      <SparklesIcon className="h-5 w-5" />
+                      <BadgeCheckIcon className="h-5 w-5" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold text-ink">{a.orgName}</p>
@@ -113,7 +113,7 @@ export default async function AdminOverview() {
                         {a.user.name} · applied {timeAgo(a.createdAt)}
                       </p>
                     </div>
-                    <ChevronRightIcon className="h-4 w-4 text-zinc-300 group-hover:text-brand-600" />
+                    <ChevronRightIcon className="h-4 w-4 text-[#c9bba6] group-hover:text-brand-600" />
                   </Link>
                 </li>
               ))}
@@ -156,7 +156,7 @@ function Header({ title, href, count }: { title: string; href: string; count?: n
     <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-5">
       <h2 className="flex items-center gap-2 text-lg font-extrabold">
         {title}
-        {count ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-pink-500 px-1.5 text-xs font-bold text-white">{count}</span> : null}
+        {count ? <span className="grid h-6 min-w-6 place-items-center rounded-full bg-hot px-1.5 text-xs font-bold text-white">{count}</span> : null}
       </h2>
       <Link href={href} className="inline-flex items-center gap-0.5 text-sm font-bold text-brand-600 hover:text-brand-800">
         View all <ChevronRightIcon className="h-4 w-4" strokeWidth={2.4} />

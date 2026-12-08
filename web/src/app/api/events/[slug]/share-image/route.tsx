@@ -313,7 +313,7 @@ function Brand({ label = "Tickets on Look4Event", small = false }: { label?: str
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backgroundImage: "linear-gradient(135deg, #a855f7, #6415f5)",
+          backgroundColor: "#6415f5",
         }}
       >
         <svg

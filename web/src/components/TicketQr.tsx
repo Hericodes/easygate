@@ -66,11 +66,11 @@ export default function TicketQr({
             aria-modal="true"
             aria-label={`Ticket ${code}`}
             onClick={() => setOpen(false)}
-            className="animate-fade-in fixed inset-0 z-50 grid place-items-center bg-ink/90 p-5 backdrop-blur-sm"
+            className="animate-fade-in fixed inset-0 z-50 grid place-items-center bg-ink/90 p-5"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="animate-pop w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl"
+              className="animate-pop w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
             >
               <p className="font-display text-lg font-bold leading-snug">{title}</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -80,7 +80,7 @@ export default function TicketQr({
                 className="mx-auto mt-4 aspect-square w-full max-w-72 [image-rendering:pixelated]"
               />
               <p className="mt-4 font-mono text-lg font-bold tracking-[0.2em]">{code}</p>
-              <p className="mt-2 text-sm text-zinc-500">
+              <p className="mt-2 text-sm text-muted">
                 {usedLabel ? "This ticket has already been used." : "Turn your screen brightness up for a faster scan."}
               </p>
               <button type="button" autoFocus onClick={() => setOpen(false)} className="btn-ghost mt-5 w-full py-3">

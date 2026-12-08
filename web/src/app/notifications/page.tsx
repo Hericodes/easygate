@@ -12,7 +12,7 @@ import {
   CalendarIcon,
   ChevronRightIcon,
   ShieldCheckIcon,
-  SparklesIcon,
+  BadgeCheckIcon,
   TrendingUpIcon,
   type IconProps,
 } from "@/components/icons";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 const KINDS: Record<NoticeKind, { Icon: (p: IconProps) => React.ReactElement; tile: string }> = {
   reminder: { Icon: CalendarIcon, tile: "bg-brand-50 text-brand-600" },
   payment: { Icon: AlertIcon, tile: "bg-amber-50 text-amber-600" },
-  organizer: { Icon: SparklesIcon, tile: "bg-purple-50 text-purple-600" },
+  organizer: { Icon: BadgeCheckIcon, tile: "bg-purple-50 text-purple-600" },
   admin: { Icon: ShieldCheckIcon, tile: "bg-indigo-50 text-indigo-600" },
   sales: { Icon: TrendingUpIcon, tile: "bg-emerald-50 text-emerald-600" },
 };
@@ -70,12 +70,12 @@ export default async function NotificationsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start gap-2">
                       <span className="font-bold leading-snug text-ink">{n.title}</span>
-                      {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-pink-500" aria-label="New" />}
+                      {isNew && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-hot" aria-label="New" />}
                     </span>
                     <span className="mt-0.5 block text-sm text-muted">{n.body}</span>
                     <span className="mt-1 block text-xs font-semibold text-muted/80">{timeAgo(n.at)}</span>
                   </span>
-                  <ChevronRightIcon className="mt-3 h-5 w-5 shrink-0 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
+                  <ChevronRightIcon className="mt-3 h-5 w-5 shrink-0 text-[#c9bba6] transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
                 </Link>
               </li>
             );

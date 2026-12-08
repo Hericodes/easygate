@@ -7,7 +7,6 @@ import { getCurrentUser, isAdmin } from "@/lib/auth";
 import { imageIdFromUrl } from "@/lib/images";
 import { availability, categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
 import Avatar from "@/components/Avatar";
-import CategoryIcon from "@/components/CategoryIcon";
 import Countdown from "@/components/Countdown";
 import EventCover from "@/components/EventCover";
 import FlyerViewer from "@/components/FlyerViewer";
@@ -74,111 +73,85 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   return (
     <div>
       {!approved && (
-        <div className="mb-4 flex items-start gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
-          <AlertIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7c98f] bg-[#f8ecd3] px-4 py-3 text-sm text-[#6b4a12]">
+          <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
           <p>
-            <span className="font-bold">Preview only. </span>
+            <span className="font-semibold">Preview only. </span>
             {event.status === "PENDING"
               ? "This event is waiting for admin review. Students can't see it or buy tickets yet."
               : `This event wasn't approved${event.reviewNote ? `: ${event.reviewNote}` : "."} Students can't see it.`}
           </p>
         </div>
       )}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
-        <article className="min-w-0 space-y-5">
-          {/* Cover */}
-          <div className="animate-fade-in relative -mx-4 -mt-2 overflow-hidden sm:mx-0 sm:mt-0 sm:rounded-[28px]">
+
+      <div className="mb-5 flex items-center justify-between">
+        <Link href="/events" className="inline-flex items-center gap-1 py-2 text-sm font-medium text-muted hover:text-ink">
+          <ChevronLeftIcon className="h-4 w-4" strokeWidth={2.2} /> All events
+        </Link>
+        <ShareButton title={event.title} />
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
+        {/* Poster */}
+        <div className="animate-fade-in lg:sticky lg:top-24 lg:self-start">
+          <div className="relative mx-auto aspect-[4/5] max-w-[460px] overflow-hidden rounded-2xl border border-ink/10 bg-ink">
             {event.imageUrl ? (
-              // The flyer as a poster on a blurred copy of itself, clear of the card that overlaps the bottom.
-              <div className="relative h-[460px] bg-[#150833] sm:h-[540px]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={event.imageUrl}
-                  alt=""
-                  aria-hidden
-                  className="absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-3xl saturate-150"
-                />
-                <div aria-hidden className="absolute inset-0 bg-linear-to-b from-black/45 via-black/10 to-black/40" />
-                <div className="absolute inset-x-5 bottom-[4.5rem] top-[4.25rem] flex justify-center sm:bottom-24 sm:top-16">
-                  <FlyerViewer src={event.imageUrl} title={event.title} />
-                </div>
+              <div className="absolute inset-0 flex justify-center">
+                <FlyerViewer src={event.imageUrl} title={event.title} />
               </div>
             ) : (
-              <div className="relative h-[270px] sm:h-[380px]">
-                <EventCover title={event.title} category={event.category} size="lg" showTitle={false} />
-                <div aria-hidden className="absolute inset-0 bg-linear-to-b from-black/35 via-transparent to-black/25" />
+              <EventCover title={event.title} category={event.category} size="lg" />
+            )}
+          </div>
+        </div>
+
+        {/* Details */}
+        <article className="animate-fade-up min-w-0" style={{ animationDelay: "60ms" }}>
+          <p className="eyebrow">
+            {cat.label} · {start.weekday} {start.day} {start.month}
+          </p>
+          <h1 className="mt-3 text-4xl font-medium leading-[1.05] sm:text-5xl">{event.title}</h1>
+
+          <div className="mt-5 flex items-center gap-3">
+            <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
+            <p className="text-sm text-muted">
+              by <span className="font-semibold text-ink">{event.organizer.name}</span>
+              <span className="ml-2 inline-flex items-center gap-1 text-accent">
+                <ShieldCheckIcon className="h-4 w-4" /> Verified
+              </span>
+            </p>
+          </div>
+
+          <div className="mt-6">
+            <Countdown startsAt={event.startsAt.toISOString()} endsAt={event.endsAt?.toISOString() ?? null} />
+          </div>
+
+          <dl className="mt-7 divide-y divide-line border-y border-line">
+            <InfoRow
+              icon={<CalendarIcon className="h-5 w-5" />}
+              label="When"
+              title={`${start.weekday}, ${start.day} ${start.month} ${start.year}`}
+              sub={end ? `${start.time} – ${end.time}` : `Starts at ${start.time}`}
+            />
+            <InfoRow icon={<MapPinIcon className="h-5 w-5" />} label="Where" title={event.venue} sub="Olabisi Onabanjo University" />
+          </dl>
+
+          <div id="tickets" className="mt-8 scroll-mt-24">
+            {approved ? (
+              <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} />
+            ) : (
+              <div className="card p-5 text-sm text-muted">
+                <h2 className="text-xl font-medium text-ink">Tickets</h2>
+                <p className="mt-1">Tickets go on sale as soon as an admin approves this event.</p>
               </div>
             )}
-            <div className="absolute inset-x-0 top-0 flex items-center justify-between p-4">
-              <Link
-                href="/events"
-                aria-label="Back to events"
-                className="grid h-10 w-10 place-items-center rounded-full bg-white/20 text-white ring-1 ring-white/30 backdrop-blur-md transition active:scale-95"
-              >
-                <ChevronLeftIcon className="h-5 w-5" strokeWidth={2.4} />
-              </Link>
-              <ShareButton title={event.title} />
-            </div>
           </div>
 
-          {/* Title, countdown, when/where, organizer */}
-          <div className="card animate-fade-up relative -mt-12 p-5 sm:-mt-16 sm:mx-4 sm:p-7">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${cat.tile}`}>
-              <CategoryIcon category={event.category} className="h-3.5 w-3.5" />
-              {cat.label}
-            </span>
-            <h1 className="mt-2.5 text-2xl font-extrabold leading-tight sm:text-[2rem]">{event.title}</h1>
-            <div className="mt-4">
-              <Countdown startsAt={event.startsAt.toISOString()} endsAt={event.endsAt?.toISOString() ?? null} />
-            </div>
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <InfoRow
-                icon={<CalendarIcon className="h-5 w-5" />}
-                label="Date & time"
-                title={`${start.weekday}, ${start.day} ${start.month} ${start.year}`}
-                sub={end ? `${start.time} – ${end.time}` : `Starts at ${start.time}`}
-              />
-              <InfoRow
-                icon={<MapPinIcon className="h-5 w-5" />}
-                label="Venue"
-                title={event.venue}
-                sub="Olabisi Onabanjo University"
-              />
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-5">
-              <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} />
-              <div className="min-w-0">
-                <p className="text-xs text-muted">Organized by</p>
-                <p className="truncate font-bold text-ink">{event.organizer.name}</p>
-              </div>
-              <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                <ShieldCheckIcon className="h-4 w-4" /> Verified organizer
-              </span>
-            </div>
-          </div>
-
-          <section className="card animate-fade-up p-5 sm:p-7" style={{ animationDelay: "80ms" }}>
-            <h2 className="text-lg font-extrabold">About this event</h2>
-            <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-ink/80">{event.description}</p>
+          <section className="mt-10">
+            <h2 className="text-2xl font-medium">About this event</h2>
+            <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink/80">{event.description}</p>
           </section>
         </article>
-
-        <aside
-          id="tickets"
-          className="animate-fade-up scroll-mt-24 lg:sticky lg:top-24 lg:self-start"
-          style={{ animationDelay: "120ms" }}
-        >
-          {approved ? (
-            <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} />
-          ) : (
-            <div className="card p-5 text-sm text-muted">
-              <h2 className="text-lg font-extrabold text-ink">Tickets</h2>
-              <p className="mt-1">Tickets go on sale as soon as an admin approves this event.</p>
-            </div>
-          )}
-        </aside>
       </div>
 
       {approved && !soldOut && <MobileBuyBar targetId="tickets" label={price === 0 ? "Free entry" : `From ${naira(price)}`} />}
@@ -188,14 +161,12 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
 
 function InfoRow({ icon, label, title, sub }: { icon: React.ReactNode; label: string; title: string; sub: string }) {
   return (
-    <div className="flex gap-3.5 rounded-2xl bg-page p-3.5 ring-1 ring-line">
-      <span className="primary-gradient grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-md shadow-brand-600/25">
-        {icon}
-      </span>
+    <div className="flex gap-4 py-4">
+      <span className="mt-0.5 text-muted">{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</p>
-        <p className="mt-0.5 font-bold leading-snug text-ink">{title}</p>
-        <p className="text-sm text-muted">{sub}</p>
+        <dt className="eyebrow">{label}</dt>
+        <dd className="mt-1 font-semibold leading-snug text-ink">{title}</dd>
+        <dd className="text-sm text-muted">{sub}</dd>
       </div>
     </div>
   );

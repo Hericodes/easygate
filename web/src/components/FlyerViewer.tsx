@@ -33,9 +33,9 @@ export default function FlyerViewer({ src, title }: { src: string; title: string
           src={src}
           alt={`${title} flyer`}
           fetchPriority="high"
-          className="min-h-0 min-w-0 max-h-full max-w-full rounded-[20px] object-contain shadow-[0_30px_60px_-20px_rgb(0_0_0/0.7)] ring-1 ring-white/25 transition duration-300 [@media(hover:hover)]:group-hover:scale-[1.015]"
+          className="min-h-0 min-w-0 max-h-full max-w-full object-contain"
         />
-        <span className="absolute -bottom-3.5 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full bg-black/60 px-3 py-1.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur-md">
+        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-ink/80 px-2.5 py-1.5 text-xs font-semibold text-page opacity-90 transition group-hover:opacity-100">
           <ExpandIcon className="h-3.5 w-3.5" strokeWidth={2.4} /> View flyer
         </span>
       </button>
@@ -46,13 +46,13 @@ export default function FlyerViewer({ src, title }: { src: string; title: string
             role="dialog"
             aria-modal="true"
             aria-label={`${title} flyer`}
-            className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-[#07020f]/95 p-4 backdrop-blur-sm"
+            className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-[#14100c]/95 p-4"
             onClick={() => setOpen(false)}
           >
             <img
               src={src}
               alt={`${title} flyer`}
-              className="max-h-[calc(100dvh-6rem)] max-w-full rounded-2xl object-contain shadow-2xl"
+              className="max-h-[calc(100dvh-6rem)] max-w-full rounded-lg object-contain"
               onClick={(e) => e.stopPropagation()}
             />
             <button
@@ -60,7 +60,7 @@ export default function FlyerViewer({ src, title }: { src: string; title: string
               autoFocus
               onClick={() => setOpen(false)}
               aria-label="Close"
-              className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-full bg-white/15 text-white ring-1 ring-white/25 transition hover:bg-white/25 active:scale-95"
+              className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-full bg-page/10 text-page ring-1 ring-page/25 transition hover:bg-page/20 active:scale-95"
             >
               <XIcon className="h-5 w-5" strokeWidth={2.4} />
             </button>

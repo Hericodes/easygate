@@ -19,7 +19,7 @@ export default function TicketTabs({ active, counts }: { active: Tab; counts?: {
             href={href}
             aria-current={on ? "page" : undefined}
             className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition ${
-              on ? "primary-gradient text-white shadow-md shadow-brand-600/25" : "text-muted hover:text-ink"
+              on ? "primary-gradient text-white" : "text-muted hover:text-ink"
             }`}
           >
             {label}

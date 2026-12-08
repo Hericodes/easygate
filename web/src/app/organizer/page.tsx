@@ -2,7 +2,6 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireOrganizer } from "@/lib/organizer";
 import { categoryMeta, eventDate, hasEnded, money } from "@/lib/format";
-import { CrowdSilhouette } from "@/components/Art";
 import EmptyState from "@/components/EmptyState";
 import EventCover from "@/components/EventCover";
 import EventStatusChip from "@/components/EventStatusChip";
@@ -42,18 +41,17 @@ export default async function OrganizerDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="hero-surface relative isolate overflow-hidden rounded-[28px] p-6 text-white sm:p-8">
-        <CrowdSilhouette repeat={2} className="absolute inset-x-0 bottom-0 -z-10 h-20 w-full text-[#12042a]/70" />
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-200">Organizer dashboard</p>
-        <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Welcome back, {user.name}</h1>
-        <p className="mt-1 text-sm text-white/75">
+      <section className="border-b border-line pb-7">
+        <p className="eyebrow">Organizer dashboard</p>
+        <h1 className="mt-2 text-4xl font-medium sm:text-5xl">Welcome back, {user.name}</h1>
+        <p className="mt-2 text-muted">
           {upcoming === 1 ? "1 upcoming event" : `${upcoming} upcoming events`}. Here&apos;s how your sales are going.
         </p>
         <div className="mt-5 flex flex-wrap gap-2.5">
-          <Link href="/organizer/events/new" className="btn-white">
+          <Link href="/organizer/events/new" className="btn-primary">
             <PlusIcon className="h-4 w-4" strokeWidth={2.4} /> Create event
           </Link>
-          <Link href="/organizer/scan" className="btn bg-white/15 text-white ring-1 ring-white/25 backdrop-blur hover:bg-white/25">
+          <Link href="/organizer/scan" className="btn-ghost">
             <ScanQrIcon className="h-4 w-4" /> Scan tickets
           </Link>
         </div>
@@ -126,7 +124,7 @@ export default async function OrganizerDashboard() {
                       <div className="animate-grow-x h-full origin-left rounded-full bg-brand-600" style={{ width: `${pct}%`, animationDelay: "300ms" }} />
                     </div>
                   </div>
-                  <ChevronRightIcon className="hidden h-5 w-5 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600 sm:col-start-5 sm:row-start-1 sm:block" />
+                  <ChevronRightIcon className="hidden h-5 w-5 text-[#c9bba6] transition group-hover:translate-x-0.5 group-hover:text-brand-600 sm:col-start-5 sm:row-start-1 sm:block" />
                 </Link>
               );
             })}

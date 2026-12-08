@@ -58,7 +58,7 @@ export default async function TicketsPage({
       </div>
 
       {success && (
-        <div className="animate-pop flex items-center gap-4 rounded-3xl bg-linear-to-r from-emerald-500 to-teal-500 p-5 text-white shadow-lg shadow-emerald-500/25">
+        <div className="animate-pop flex items-center gap-4 rounded-2xl bg-linear-to-r from-emerald-500 to-teal-500 p-5 text-white shadow-lg shadow-emerald-500/25">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/20">
             <PartyIcon className="h-6 w-6" />
           </span>

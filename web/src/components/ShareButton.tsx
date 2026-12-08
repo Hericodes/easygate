@@ -30,7 +30,7 @@ export default function ShareButton({ title }: { title: string }) {
     <button
       type="button"
       onClick={share}
-      className="inline-flex h-10 items-center gap-2 rounded-full bg-white/20 px-4 text-sm font-semibold text-white ring-1 ring-white/30 backdrop-blur-md transition active:scale-95 [@media(hover:hover)]:hover:bg-white/30"
+      className="btn-ghost h-9 px-3.5 py-0"
     >
       {copied ? <CheckIcon className="h-4 w-4" /> : <ShareIcon className="h-4 w-4" />}
       {copied ? "Link copied" : "Share"}

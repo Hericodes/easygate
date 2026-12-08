@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
@@ -9,7 +9,8 @@ import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import { siteUrl } from "@/lib/site";
 
-const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"] });
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
+const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], axes: ["SOFT", "opsz"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#faf9ff",
+  themeColor: "#f5efe6",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -34,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body className={`${jakarta.variable} ${geistMono.variable} font-sans antialiased`}>
+      <body className={`${geist.variable} ${fraunces.variable} ${geistMono.variable} font-sans antialiased`}>
         <Header user={user} unread={unread} />
         <main className="mx-auto max-w-6xl px-4 pb-8 pt-2 sm:pt-6">{children}</main>
         <Footer />

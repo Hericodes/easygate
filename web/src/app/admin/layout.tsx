@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="primary-gradient grid h-11 w-11 place-items-center rounded-2xl text-white shadow-lg shadow-brand-600/30">
+        <span className="primary-gradient grid h-11 w-11 place-items-center rounded-2xl text-white">
           <ShieldCheckIcon className="h-6 w-6" />
         </span>
         <div>

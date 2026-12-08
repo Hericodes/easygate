@@ -91,7 +91,7 @@ export default function Scanner({ eventId }: { eventId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-3xl bg-ink shadow-xl shadow-brand-900/20">
+      <div className="relative overflow-hidden rounded-2xl bg-ink">
         <div id="eg-reader" className="min-h-64" />
         {scanning && (
           <div
@@ -100,9 +100,9 @@ export default function Scanner({ eventId }: { eventId: string }) {
           />
         )}
         {!scanning && (
-          <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-zinc-400">
+          <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-muted">
             <div>
-              <ScanIcon className="mx-auto mb-3 h-10 w-10 text-zinc-500" />
+              <ScanIcon className="mx-auto mb-3 h-10 w-10 text-muted" />
               {cameraError || "Starting camera…"}
             </div>
           </div>
@@ -110,7 +110,7 @@ export default function Scanner({ eventId }: { eventId: string }) {
       </div>
 
       {last && r && (
-        <div key={seq} className={`animate-pop flex items-center gap-4 rounded-3xl bg-linear-to-br p-5 text-white shadow-lg ${r.gradient}`}>
+        <div key={seq} className={`animate-pop flex items-center gap-4 rounded-2xl bg-linear-to-br p-5 text-white shadow-lg ${r.gradient}`}>
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/20">
             <r.Icon className="h-8 w-8" />
           </span>

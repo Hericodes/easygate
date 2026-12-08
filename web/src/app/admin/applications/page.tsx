@@ -5,14 +5,14 @@ import { ROLE_LABEL, isOrganizer } from "@/lib/auth";
 import Avatar from "@/components/Avatar";
 import EmptyState from "@/components/EmptyState";
 import ReviewButtons from "@/components/ReviewButtons";
-import { SparklesIcon } from "@/components/icons";
+import { BadgeCheckIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
 const BADGE: Record<string, [string, string]> = {
   PENDING: ["bg-amber-50 text-amber-700", "Waiting"],
   APPROVED: ["bg-emerald-50 text-emerald-700", "Approved"],
-  REJECTED: ["bg-zinc-100 text-zinc-600", "Not approved"],
+  REJECTED: ["bg-sand text-muted", "Not approved"],
 };
 
 export default async function ApplicationsPage() {
@@ -26,7 +26,7 @@ export default async function ApplicationsPage() {
   if (apps.length === 0) {
     return (
       <EmptyState
-        icon={<SparklesIcon className="h-7 w-7" />}
+        icon={<BadgeCheckIcon className="h-7 w-7" />}
         title="No applications yet"
         text="When students apply to become organizers, their applications appear here."
       />

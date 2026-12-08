@@ -79,11 +79,11 @@ export default async function ManageEventPage({ params }: { params: Promise<{ id
       </div>
 
       <div className="card overflow-hidden">
-        <h2 className="border-b border-zinc-100 p-4 font-bold">Ticket types</h2>
+        <h2 className="border-b border-line p-4 font-bold">Ticket types</h2>
         <table className="w-full text-sm">
           <tbody>
             {event.ticketTypes.map((t) => (
-              <tr key={t.id} className="border-b border-zinc-50 last:border-0">
+              <tr key={t.id} className="border-b border-line last:border-0">
                 <td className="p-4 font-medium">{t.name}</td>
                 <td className="p-4">{naira(t.priceKobo)}</td>
                 <td className="p-4 text-right">{t.sold} / {t.quantity} sold</td>
@@ -94,31 +94,31 @@ export default async function ManageEventPage({ params }: { params: Promise<{ id
       </div>
 
       <div className="card overflow-x-auto">
-        <h2 className="border-b border-zinc-100 p-4 font-bold">Attendees</h2>
+        <h2 className="border-b border-line p-4 font-bold">Attendees</h2>
         {tickets.length === 0 ? (
-          <p className="p-6 text-sm text-zinc-500">No tickets sold yet. Share your event link to get going.</p>
+          <p className="p-6 text-sm text-muted">No tickets sold yet. Share your event link to get going.</p>
         ) : (
           <>
-          <ul className="divide-y divide-zinc-100 sm:hidden">
+          <ul className="divide-y divide-line sm:hidden">
             {tickets.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
                   <p className="truncate font-medium">{t.user.name}</p>
-                  <p className="truncate text-xs text-zinc-500">{t.user.email}</p>
-                  <p className="mt-1 text-xs text-zinc-500">
+                  <p className="truncate text-xs text-muted">{t.user.email}</p>
+                  <p className="mt-1 text-xs text-muted">
                     {t.ticketType.name} · <span className="font-mono">{t.code}</span>
                   </p>
                 </div>
                 {t.checkedInAt ? (
                   <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Checked in</span>
                 ) : (
-                  <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600">Not yet</span>
+                  <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-xs font-semibold text-muted">Not yet</span>
                 )}
               </li>
             ))}
           </ul>
           <table className="hidden w-full min-w-[560px] text-sm sm:table">
-            <thead className="text-left text-xs uppercase text-zinc-500">
+            <thead className="text-left text-xs uppercase text-muted">
               <tr>
                 <th className="p-4">Name</th>
                 <th className="p-4">Ticket</th>
@@ -128,10 +128,10 @@ export default async function ManageEventPage({ params }: { params: Promise<{ id
             </thead>
             <tbody>
               {tickets.map((t) => (
-                <tr key={t.id} className="border-t border-zinc-50">
+                <tr key={t.id} className="border-t border-line">
                   <td className="p-4">
                     <p className="font-medium">{t.user.name}</p>
-                    <p className="text-xs text-zinc-500">{t.user.email}</p>
+                    <p className="text-xs text-muted">{t.user.email}</p>
                   </td>
                   <td className="p-4">{t.ticketType.name}</td>
                   <td className="p-4 font-mono text-xs">{t.code}</td>
@@ -139,7 +139,7 @@ export default async function ManageEventPage({ params }: { params: Promise<{ id
                     {t.checkedInAt ? (
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Checked in</span>
                     ) : (
-                      <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600">Not yet</span>
+                      <span className="rounded-full bg-sand px-2.5 py-1 text-xs font-semibold text-muted">Not yet</span>
                     )}
                   </td>
                 </tr>

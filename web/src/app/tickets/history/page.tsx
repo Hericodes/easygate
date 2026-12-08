@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "bg-emerald-50 text-emerald-700" },
-  PENDING: { label: "Not completed", cls: "bg-zinc-100 text-zinc-600" },
+  PENDING: { label: "Not completed", cls: "bg-sand text-muted" },
   FAILED: { label: "Failed", cls: "bg-red-50 text-red-700" },
 };
 
@@ -43,20 +43,20 @@ export default async function HistoryPage() {
           <Link href="/" className="btn-primary">Find events</Link>
         </EmptyState>
       ) : (
-        <div className="card animate-fade-up divide-y divide-zinc-100 overflow-hidden" style={{ animationDelay: "200ms" }}>
+        <div className="card animate-fade-up divide-y divide-line overflow-hidden" style={{ animationDelay: "200ms" }}>
           {orders.map((o) => {
             const s = STATUS[o.status] ?? STATUS.PENDING;
             const used = o.tickets.filter((t) => t.checkedInAt).length;
             return (
-              <div key={o.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 transition-colors hover:bg-brand-50/40">
+              <div key={o.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 transition-colors hover:bg-sand/50">
                 <div className="min-w-0 flex-1">
                   <Link href={`/events/${o.event.slug}`} className="inline-block py-1.5 font-semibold hover:text-brand-700">
                     {o.event.title}
                   </Link>
-                  <p className="text-sm text-zinc-500">
+                  <p className="text-sm text-muted">
                     {o.quantity} × {o.ticketType.name} · Event {eventDate(o.event.startsAt)}
                   </p>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-muted">
                     Ordered {eventDate(o.createdAt)} · Ref <span className="font-mono">{o.reference}</span>
                   </p>
                 </div>
@@ -66,7 +66,7 @@ export default async function HistoryPage() {
                     {s.label}
                   </span>
                   {o.status === "PAID" && (
-                    <p className="mt-1 text-xs text-zinc-500">
+                    <p className="mt-1 text-xs text-muted">
                       {used > 0 ? `${used}/${o.tickets.length} used` : "Not used yet"}
                     </p>
                   )}
@@ -76,7 +76,7 @@ export default async function HistoryPage() {
           })}
         </div>
       )}
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-muted">
         Charged but don&apos;t see your ticket? Keep your payment reference and contact the event organizer.
       </p>
     </div>

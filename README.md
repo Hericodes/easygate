@@ -73,8 +73,8 @@ Demo accounts (password `password123`):
    - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook`.
    - Sign up on the live site, then make yourself admin (see above, using the production database URL).
 
-Every push to `main` deploys automatically. Servers run in Frankfurt (`web/vercel.json`), close to Nigeria;
-create the Neon database in the same region (AWS Europe Central / Frankfurt).
+Every push to `main` deploys automatically. Servers run in Cleveland, US (`web/vercel.json`), next to the Neon database;
+keep the database and the servers in the same region.
 
 ## Google sign-in
 

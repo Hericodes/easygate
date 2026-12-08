@@ -6,7 +6,7 @@ export default function EventStatusChip({ status, ended }: { status: string; end
       : status === "REJECTED"
         ? ["bg-red-50 text-red-700", "Not approved"]
         : ended
-          ? ["bg-zinc-100 text-zinc-600", "Ended"]
+          ? ["bg-sand text-muted", "Ended"]
           : ["bg-emerald-50 text-emerald-700", "Live"];
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{label}</span>;
 }

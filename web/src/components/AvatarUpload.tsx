@@ -79,7 +79,7 @@ export default function AvatarUpload({ name, src }: { name: string; src: string 
         aria-hidden
         onChange={(e) => upload(e.target.files?.[0])}
       />
-      <div className="w-fit rounded-full p-1 shadow-[0_18px_40px_-16px_rgb(59_7_100/0.55)] [background:linear-gradient(135deg,#a855f7,#6415f5_45%,#ec4899)]">
+      <div className="w-fit rounded-full p-1 ring-1 ring-line">
         <div className="relative flex rounded-full bg-white p-0.5">
           <Avatar name={name} src={current} size="xl" />
           {busy && (
@@ -96,7 +96,7 @@ export default function AvatarUpload({ name, src }: { name: string; src: string 
         disabled={busy}
         aria-label={current ? "Change or remove profile photo" : "Add a profile photo"}
         aria-expanded={current ? menu : undefined}
-        className="primary-gradient absolute bottom-1 right-1 grid h-10 w-10 place-items-center rounded-full text-white shadow-lg shadow-brand-700/40 ring-4 ring-white transition hover:scale-105 active:scale-95 disabled:opacity-60"
+        className="primary-gradient absolute bottom-1 right-1 grid h-10 w-10 place-items-center rounded-full text-white ring-4 ring-page transition hover:scale-105 active:scale-95 disabled:opacity-60"
       >
         <CameraIcon className="h-[18px] w-[18px]" />
       </button>

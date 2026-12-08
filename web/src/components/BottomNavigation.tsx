@@ -17,8 +17,8 @@ import {
 type Item = { href: string; label: string; Icon: (p: IconProps) => React.ReactElement; match: string[] };
 
 /**
- * Phone tab bar with a raised centre button. For organizers the centre button opens the
- * ticket scanner; for everyone else it shows their next ticket's QR code.
+ * Phone tab bar. The middle tab is the quick action: for organizers it opens the ticket
+ * scanner; for everyone else it shows their next ticket's QR code.
  * Hidden from the `sm` breakpoint up (the header has the links there).
  */
 export default function BottomNavigation({ loggedIn, organizer }: { loggedIn: boolean; organizer: boolean }) {
@@ -37,8 +37,8 @@ export default function BottomNavigation({ loggedIn, organizer }: { loggedIn: bo
       : { href: "/login", label: "Log in", Icon: UserIcon, match: ["/login", "/signup"] },
   ];
   const center = organizer
-    ? { href: "/organizer/scan", label: "Scan tickets", Icon: ScanQrIcon }
-    : { href: loggedIn ? "/tickets/next" : "/login?next=/tickets", label: "Show my ticket", Icon: QrIcon };
+    ? { href: "/organizer/scan", label: "Scan tickets", short: "Scan", Icon: ScanQrIcon }
+    : { href: loggedIn ? "/tickets/next" : "/login?next=/tickets", label: "Show my ticket", short: "My pass", Icon: QrIcon };
 
   const tab = (item: Item) => {
     const active = isActivePath(pathname, item.match);
@@ -47,40 +47,38 @@ export default function BottomNavigation({ loggedIn, organizer }: { loggedIn: bo
         <Link
           href={item.href}
           aria-current={active ? "page" : undefined}
-          className={`relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors ${
-            active ? "text-brand-600" : "text-muted"
+          className={`flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+            active ? "text-ink" : "text-muted"
           }`}
         >
-          <item.Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.3 : 1.9} />
+          <item.Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.2 : 1.8} />
           {item.label}
-          <span
-            aria-hidden
-            className={`absolute bottom-1.5 h-1 w-6 rounded-full bg-brand-600 transition-opacity ${active ? "opacity-100" : "opacity-0"}`}
-          />
         </Link>
       </li>
     );
   };
 
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 sm:hidden">
-      <div className="relative mx-auto max-w-lg">
-        <Link
-          href={center.href}
-          aria-label={center.label}
-          className="primary-gradient absolute left-1/2 top-0 z-10 grid h-[60px] w-[60px] -translate-x-1/2 -translate-y-[40%] place-items-center rounded-full text-white shadow-[0_12px_26px_-8px_rgb(100_21_245/0.75)] ring-[6px] ring-page transition active:scale-95"
-        >
-          <center.Icon className="h-7 w-7" strokeWidth={2.1} />
-        </Link>
-        <ul
-          className="grid grid-cols-5 rounded-t-[26px] border-t border-line bg-white/95 px-1 shadow-[0_-12px_30px_-16px_rgb(59_7_100/0.3)] backdrop-blur-xl"
-          style={{ height: "calc(4rem + env(safe-area-inset-bottom))", paddingBottom: "env(safe-area-inset-bottom)" }}
-        >
-          {left.map(tab)}
-          <li aria-hidden />
-          {right.map(tab)}
-        </ul>
-      </div>
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page sm:hidden">
+      <ul
+        className="mx-auto grid max-w-lg grid-cols-5 px-1"
+        style={{ height: "calc(3.75rem + env(safe-area-inset-bottom))", paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        {left.map(tab)}
+        <li>
+          <Link
+            href={center.href}
+            aria-label={center.label}
+            className="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold text-brand-600"
+          >
+            <span className="grid h-8 w-11 place-items-center rounded-lg bg-brand-600 text-white">
+              <center.Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
+            </span>
+            {center.short}
+          </Link>
+        </li>
+        {right.map(tab)}
+      </ul>
     </nav>
   );
 }

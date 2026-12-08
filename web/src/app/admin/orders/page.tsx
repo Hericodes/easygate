@@ -17,7 +17,7 @@ const FILTERS = [
 
 const STATUS: Record<string, string> = {
   PAID: "bg-emerald-50 text-emerald-700",
-  PENDING: "bg-zinc-100 text-zinc-600",
+  PENDING: "bg-sand text-muted",
   FAILED: "bg-red-50 text-red-700",
 };
 

@@ -1,7 +1,8 @@
 "use client";
 
+import { LogoMark } from "./Logo";
 import { useEffect, useState } from "react";
-import { IosShareIcon, TicketIcon, XIcon } from "./icons";
+import { IosShareIcon, XIcon } from "./icons";
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void> };
 
@@ -62,20 +63,18 @@ export default function InstallBanner() {
 
   if (!show) return null;
   return (
-    <div className="animate-pop fixed inset-x-3 bottom-[calc(5.6rem+env(safe-area-inset-bottom))] z-40 sm:hidden">
-      <div className="flex items-start gap-3 rounded-2xl bg-white p-3.5 shadow-2xl ring-1 ring-zinc-200">
-        <span className="brand-gradient grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white shadow-md shadow-brand-500/30">
-          <TicketIcon className="h-6 w-6" />
-        </span>
+    <div className="animate-pop fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 sm:hidden">
+      <div className="flex items-start gap-3 rounded-xl border border-line bg-paper p-3.5 shadow-[var(--shadow-lift)]">
+        <LogoMark />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">Get the Look4Event app</p>
           {ios ? (
-            <p className="mt-0.5 text-sm text-zinc-500">
+            <p className="mt-0.5 text-sm text-muted">
               Tap <IosShareIcon className="inline h-4 w-4 align-text-bottom text-brand-600" /> then{" "}
               <strong className="text-ink">Add to Home Screen</strong>.
             </p>
           ) : (
-            <p className="mt-0.5 text-sm text-zinc-500">Your tickets, one tap away. No app store needed.</p>
+            <p className="mt-0.5 text-sm text-muted">Your tickets, one tap away. No app store needed.</p>
           )}
           {!ios && (
             <button type="button" onClick={install} className="btn-primary mt-3 py-2">
@@ -87,7 +86,7 @@ export default function InstallBanner() {
           type="button"
           onClick={dismiss}
           aria-label="Dismiss"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zinc-400 transition active:scale-90"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted transition active:scale-90"
         >
           <XIcon className="h-4 w-4" />
         </button>

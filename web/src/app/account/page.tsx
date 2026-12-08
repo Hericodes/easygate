@@ -10,7 +10,6 @@ import EventCover from "@/components/EventCover";
 import LogoutButton from "@/components/LogoutButton";
 import PasswordForm from "@/components/PasswordForm";
 import ProfileForm from "@/components/ProfileForm";
-import { LogoMark } from "@/components/Logo";
 import {
   BadgeCheckIcon,
   BellIcon,
@@ -29,7 +28,6 @@ import {
   ReceiptIcon,
   ScanIcon,
   ShieldCheckIcon,
-  SparklesIcon,
   TicketIcon,
   UserIcon,
 } from "@/components/icons";
@@ -95,70 +93,39 @@ export default async function AccountPage() {
 
   const joined = new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric" }).format(user.createdAt);
   const spent = paid._sum.amountKobo ?? 0;
-  const RoleIcon = admin ? ShieldCheckIcon : organizer ? SparklesIcon : UserIcon;
+  const RoleIcon = admin ? ShieldCheckIcon : organizer ? BadgeCheckIcon : UserIcon;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       {/* Profile header */}
-      <section className="card animate-fade-up overflow-visible">
-        <div aria-hidden className="hero-surface relative h-36 overflow-hidden rounded-t-[1.5rem] sm:h-48">
-          <div className="dot-pattern absolute inset-0 opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
-          <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-pink-500/30 blur-3xl" />
-          <div className="absolute -left-12 bottom-[-40%] h-56 w-56 rounded-full bg-purple-400/30 blur-3xl" />
-          {/* Stage light beams */}
-          <div
-            className="absolute inset-0 opacity-40"
-            style={{
-              background:
-                "conic-gradient(from 200deg at 78% -10%, transparent 0deg, rgb(255 255 255 / 0.28) 6deg, transparent 13deg), conic-gradient(from 165deg at 92% -10%, transparent 0deg, rgb(255 255 255 / 0.2) 5deg, transparent 11deg)",
-            }}
-          />
-          <div className="absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-white/30 to-transparent" />
-          <div className="absolute left-5 top-4 flex items-center gap-2 sm:left-8 sm:top-6">
-            <LogoMark size="sm" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/75">Look4Event member</span>
-          </div>
-        </div>
-
-        <div className="px-5 pb-5 sm:px-8 sm:pb-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:gap-6">
-            <div className="-mt-16 sm:-mt-20">
-              <AvatarUpload name={user.name} src={user.avatarUrl} />
-            </div>
-            <div className="min-w-0 flex-1 sm:pb-2">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-2xl font-extrabold tracking-tight sm:text-[1.9rem]">{user.name}</h1>
-                {organizer && (
-                  <BadgeCheckIcon className="h-6 w-6 shrink-0 text-brand-600" strokeWidth={2.2} />
-                )}
-              </div>
-              <p className="mt-0.5 truncate text-sm text-muted">{user.email}</p>
-            </div>
-            <div className="flex gap-2 sm:pb-2">
-              <a href="#profile" className="btn-ghost h-10 flex-1 px-4 text-sm sm:flex-none">
-                <PencilIcon className="h-4 w-4" /> Edit profile
-              </a>
-              <Link href="/tickets" className="btn-primary h-10 flex-1 px-4 text-sm sm:flex-none">
-                <TicketIcon className="h-4 w-4" /> My tickets
-              </Link>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-brand-700 ring-1 ring-brand-100">
+      <section className="animate-fade-up border-b border-line pb-8">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
+          <AvatarUpload name={user.name} src={user.avatarUrl} />
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow flex items-center gap-1.5">
               <RoleIcon className="h-3.5 w-3.5" /> {ROLE_LABEL[user.role] ?? user.role}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-3 py-1.5 text-muted ring-1 ring-line">
-              <MapPinIcon className="h-3.5 w-3.5" /> {user.campus ?? "OOU"}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-page px-3 py-1.5 text-muted ring-1 ring-line">
-              <CalendarIcon className="h-3.5 w-3.5" /> Joined {joined}
-            </span>
+            </p>
+            <h1 className="mt-2 truncate text-4xl font-medium sm:text-5xl">{user.name}</h1>
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
+              <span className="truncate">{user.email}</span>
+              <span aria-hidden>·</span>
+              <span>{user.campus ?? "OOU"}</span>
+              <span aria-hidden>·</span>
+              <span>Joined {joined}</span>
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <a href="#profile" className="btn-ghost h-10 flex-1 px-4 sm:flex-none">
+              <PencilIcon className="h-4 w-4" /> Edit profile
+            </a>
+            <Link href="/tickets" className="btn-primary h-10 flex-1 px-4 sm:flex-none">
+              <TicketIcon className="h-4 w-4" /> My tickets
+            </Link>
           </div>
         </div>
 
         {/* Stats */}
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-b-[1.5rem] border-t border-line bg-line sm:grid-cols-4">
+        <dl className="mt-8 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-4">
           <Stat label="Tickets bought" value={(paid._sum.quantity ?? 0).toLocaleString()} />
           <Stat label="Upcoming" value={upcomingCount.toLocaleString()} />
           <Stat label="Events attended" value={attended.length.toLocaleString()} />
@@ -259,20 +226,20 @@ export default async function AccountPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-white px-5 py-4 sm:px-8 sm:py-5">
-      <dt className="text-[11px] font-bold uppercase tracking-wider text-muted">{label}</dt>
-      <dd className="mt-1 truncate text-xl font-extrabold tracking-tight text-ink sm:text-2xl">{value}</dd>
+    <div className="border-t border-ink/80 pr-4 pt-3">
+      <dt className="eyebrow">{label}</dt>
+      <dd className="mt-1 truncate font-display text-3xl font-medium text-ink sm:text-4xl">{value}</dd>
     </div>
   );
 }
 
 function SectionTitle({ icon, title, sub }: { icon: React.ReactNode; title: string; sub: string }) {
   return (
-    <div className="mb-5 flex items-start gap-3">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">{icon}</span>
+    <div className="mb-6 flex items-start gap-3">
+      <span className="mt-1 text-muted">{icon}</span>
       <div>
-        <h2 className="text-lg font-extrabold leading-tight text-ink">{title}</h2>
-        <p className="mt-0.5 text-sm text-muted">{sub}</p>
+        <h2 className="text-2xl font-medium leading-tight text-ink">{title}</h2>
+        <p className="mt-1 text-sm text-muted">{sub}</p>
       </div>
     </div>
   );
@@ -306,7 +273,7 @@ function NextEvent({ ticket }: { ticket: NextTicket }) {
   return (
     <section className="card animate-fade-up overflow-hidden" style={{ animationDelay: "40ms" }}>
       <div className="flex items-center justify-between px-5 pt-4 sm:px-6">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-muted">Your next event</h2>
+        <h2 className="eyebrow">Your next event</h2>
         <Link href="/tickets" className="text-sm font-bold text-brand-600 hover:text-brand-800">
           All tickets
         </Link>
@@ -343,22 +310,21 @@ function NextEvent({ ticket }: { ticket: NextTicket }) {
 
 function OrganizerCard({ hosted }: { hosted: number }) {
   return (
-    <section className="hero-surface animate-fade-up relative isolate overflow-hidden rounded-[1.5rem] p-5 text-white shadow-[0_24px_50px_-24px_rgb(59_7_100/0.7)]" style={{ animationDelay: "60ms" }}>
-      <div aria-hidden className="absolute -right-10 -top-10 -z-10 h-40 w-40 rounded-full bg-pink-500/30 blur-3xl" />
-      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-brand-200">
+    <section className="hero-surface grain animate-fade-up rounded-2xl p-6 text-page" style={{ animationDelay: "60ms" }}>
+      <p className="eyebrow flex items-center gap-1.5 text-[#e8c99b]">
         <BadgeCheckIcon className="h-4 w-4" /> Verified organizer
       </p>
-      <p className="mt-3 text-3xl font-extrabold">{hosted.toLocaleString()}</p>
-      <p className="text-sm text-white/70">{hosted === 1 ? "event created" : "events created"}</p>
+      <p className="mt-3 font-display text-5xl font-medium">{hosted.toLocaleString()}</p>
+      <p className="text-sm text-page/65">{hosted === 1 ? "event created" : "events created"}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        <Link href="/organizer" className="btn-white h-10 px-3 text-sm">
+        <Link href="/organizer" className="btn-white h-10 px-3">
           <DashboardIcon className="h-4 w-4" /> Dashboard
         </Link>
-        <Link href="/organizer/events/new" className="inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-white/15 px-3 text-sm font-bold text-white ring-1 ring-white/25 transition hover:bg-white/25">
+        <Link href="/organizer/events/new" className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-page ring-1 ring-page/25 transition hover:bg-page/10">
           <PlusIcon className="h-4 w-4" /> New event
         </Link>
       </div>
-      <Link href="/organizer/scan" className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-full py-2 text-sm font-semibold text-white/80 transition hover:text-white">
+      <Link href="/organizer/scan" className="mt-3 inline-flex w-full items-center justify-center gap-1.5 py-2 text-sm font-medium text-page/70 transition hover:text-page">
         <ScanIcon className="h-4 w-4" /> Scan tickets at the gate
       </Link>
     </section>
@@ -367,12 +333,11 @@ function OrganizerCard({ hosted }: { hosted: number }) {
 
 function BecomeOrganizerCard() {
   return (
-    <section className="hero-surface animate-fade-up relative isolate overflow-hidden rounded-[1.5rem] p-5 text-white" style={{ animationDelay: "60ms" }}>
-      <div aria-hidden className="absolute -right-10 -top-10 -z-10 h-40 w-40 rounded-full bg-pink-500/30 blur-3xl" />
-      <SparklesIcon className="h-6 w-6 text-brand-200" />
-      <p className="mt-3 text-lg font-extrabold leading-snug">Hosting an event at OOU?</p>
-      <p className="mt-1 text-sm text-white/70">Apply to become an organizer and sell tickets on Look4Event.</p>
-      <Link href="/organizers/apply" className="btn-white mt-4 h-10 w-full text-sm">
+    <section className="hero-surface grain animate-fade-up rounded-2xl p-6 text-page" style={{ animationDelay: "60ms" }}>
+      <p className="eyebrow text-[#e8c99b]">For organizers</p>
+      <p className="mt-3 font-display text-2xl font-medium leading-snug">Hosting an event at OOU?</p>
+      <p className="mt-2 text-sm text-page/65">Apply to become an organizer and sell tickets on Look4Event.</p>
+      <Link href="/organizers/apply" className="btn-white mt-5 h-10 w-full">
         Become an organizer
       </Link>
     </section>
@@ -402,7 +367,7 @@ function SignInMethod({
         <p className="truncate text-sm text-muted">{sub}</p>
       </div>
       <span
-        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${on ? "bg-emerald-50 text-emerald-700" : "bg-zinc-100 text-zinc-500"}`}
+        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${on ? "bg-emerald-50 text-emerald-700" : "bg-sand text-muted"}`}
       >
         {on ? onLabel : offLabel}
       </span>
@@ -435,16 +400,16 @@ function MenuLink({
   badge?: number;
 }) {
   return (
-    <Link href={href} className="group flex items-center gap-3.5 px-5 py-4 transition-colors hover:bg-brand-50/50">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">{icon}</span>
+    <Link href={href} className="group flex items-center gap-3.5 px-5 py-4 transition-colors hover:bg-sand/60">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sand text-ink">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block font-bold text-ink">{title}</span>
         <span className="block truncate text-sm text-muted">{sub}</span>
       </span>
       {badge ? (
-        <span className="grid h-6 min-w-6 place-items-center rounded-full bg-pink-500 px-1.5 text-xs font-bold text-white">{badge}</span>
+        <span className="grid h-6 min-w-6 place-items-center rounded-full bg-hot px-1.5 text-xs font-bold text-white">{badge}</span>
       ) : null}
-      <ChevronRightIcon className="h-5 w-5 text-zinc-300 transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
+      <ChevronRightIcon className="h-5 w-5 text-[#c9bba6] transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
     </Link>
   );
 }

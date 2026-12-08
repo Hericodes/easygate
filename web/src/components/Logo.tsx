@@ -1,37 +1,32 @@
 import Link from "next/link";
 import { LookIcon } from "./icons";
 
-/** The gradient tile with the magnifying-glass mark, on its own. */
+/** The flat purple tile with the magnifying-glass mark, on its own. */
 export function LogoMark({ size = "md" }: { size?: "sm" | "md" }) {
-  const box = size === "sm" ? "h-8 w-8 rounded-xl" : "h-11 w-11 rounded-2xl";
-  const icon = size === "sm" ? "h-4.5 w-4.5" : "h-6 w-6";
+  const box = size === "sm" ? "h-7 w-7 rounded-lg" : "h-9 w-9 rounded-[10px]";
+  const icon = size === "sm" ? "h-4 w-4" : "h-5 w-5";
   return (
-    <span className={`brand-gradient grid shrink-0 place-items-center text-white shadow-lg shadow-brand-600/30 ${box}`}>
+    <span className={`grid shrink-0 place-items-center bg-brand-600 text-white ${box}`}>
       <LookIcon className={icon} strokeWidth={2.4} />
     </span>
   );
 }
 
-/** Logo tile, wordmark and tagline, linking home. */
+/** The wordmark: "Look4Event" in the display serif, with the 4 as a purple italic numeral. */
+export function Wordmark({ className = "text-[22px]", light = false }: { className?: string; light?: boolean }) {
+  return (
+    <span className={`font-display font-semibold leading-none tracking-[-0.03em] ${light ? "text-page" : "text-ink"} ${className}`}>
+      Look<span className={`mx-[0.04em] italic ${light ? "text-brand-300" : "text-brand-600"}`}>4</span>Event
+    </span>
+  );
+}
+
+/** Logo mark and wordmark, linking home. */
 export default function Logo() {
   return (
     <Link href="/" aria-label="Look4Event home" className="group flex items-center gap-2.5">
-      <span className="transition duration-300 group-hover:-rotate-6">
-        <LogoMark />
-      </span>
-      <span className="leading-none">
-        <span className="flex items-center text-[21px] font-extrabold tracking-tight text-ink">
-          Look
-          <span
-            aria-hidden
-            className="mx-[3px] grid h-[21px] w-[17px] -rotate-6 place-items-center rounded-[6px] bg-linear-to-br from-pink-500 to-brand-600 text-[14px] leading-none text-white shadow-sm shadow-pink-500/40 transition duration-300 group-hover:rotate-0"
-          >
-            4
-          </span>
-          <span className="text-brand-600">Event</span>
-        </span>
-        <span className="mt-1 block text-[11px] font-medium text-muted">Events. Tickets. Memories.</span>
-      </span>
+      <LogoMark />
+      <Wordmark />
     </Link>
   );
 }

@@ -19,7 +19,7 @@ const FILTERS = [
 ] as const;
 
 const ROLE_CHIP: Record<string, string> = {
-  STUDENT: "bg-zinc-100 text-zinc-700",
+  STUDENT: "bg-sand text-ink",
   ORGANIZER: "bg-purple-50 text-purple-700",
   ADMIN: "bg-brand-50 text-brand-700",
   SUPER_ADMIN: "primary-gradient text-white",

@@ -10,11 +10,11 @@ import { BellIcon } from "./icons";
 export default function Header({ user, unread }: { user: SessionUser | null; unread: number }) {
   const organizer = isOrganizer(user);
   return (
-    <header className="sticky top-0 z-30 border-b border-transparent bg-page/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-[72px] max-w-6xl items-center gap-3 px-4">
+    <header className="sticky top-0 z-30 border-b border-line bg-page/95">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
         <Logo />
 
-        <nav aria-label="Main" className="ml-6 hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="ml-8 hidden items-center gap-1 md:flex">
           <NavLink href="/events" match={["/events"]}>Events</NavLink>
           {user && <NavLink href="/tickets">My tickets</NavLink>}
           {organizer ? (
@@ -31,11 +31,11 @@ export default function Header({ user, unread }: { user: SessionUser | null; unr
               <Link
                 href="/notifications"
                 aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
-                className="relative grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-[0_6px_18px_-10px_rgb(59_7_100/0.35)] ring-1 ring-line transition hover:text-brand-600 active:scale-95"
+                className="relative grid h-10 w-10 place-items-center rounded-full text-ink ring-1 ring-line transition hover:bg-sand active:scale-95"
               >
                 <BellIcon className="h-5 w-5" />
                 {unread > 0 && (
-                  <span className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-pink-500 ring-2 ring-white" />
+                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-hot ring-2 ring-page" />
                 )}
               </Link>
               <Link
@@ -44,18 +44,18 @@ export default function Header({ user, unread }: { user: SessionUser | null; unr
                 title="Your profile"
                 className="rounded-full transition active:scale-95"
               >
-                <Avatar name={user.name} src={user.avatarUrl} online />
+                <Avatar name={user.name} src={user.avatarUrl} />
               </Link>
             </>
           ) : (
             <>
               <Link
                 href="/login"
-                className="hidden rounded-full px-4 py-2 text-sm font-semibold text-ink transition-colors hover:text-brand-600 sm:block"
+                className="hidden px-3 py-2 text-sm font-medium text-ink transition-colors hover:text-brand-600 sm:block"
               >
                 Log in
               </Link>
-              <Link href="/signup" className="btn-primary">
+              <Link href="/signup" className="btn-primary py-2">
                 Sign up
               </Link>
             </>

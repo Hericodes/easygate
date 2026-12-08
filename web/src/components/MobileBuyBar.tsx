@@ -20,16 +20,16 @@ export default function MobileBuyBar({ targetId, label }: { targetId: string; la
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-[calc(5.6rem+env(safe-area-inset-bottom))] z-20 px-3 transition duration-300 sm:hidden ${
+      className={`fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 px-3 transition duration-300 sm:hidden ${
         visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
       }`}
     >
-      <div className="flex items-center justify-between gap-3 rounded-full bg-white p-1.5 pl-5 shadow-[0_16px_40px_-14px_rgb(59_7_100/0.45)] ring-1 ring-line">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-paper p-1.5 pl-4 shadow-[var(--shadow-lift)]">
         <div>
           <p className="text-[11px] font-semibold text-muted">Tickets</p>
-          <p className="text-[15px] font-extrabold leading-tight text-ink">{label}</p>
+          <p className="font-display text-lg font-semibold leading-tight text-ink">{label}</p>
         </div>
-        <a href={`#${targetId}`} className="btn-primary h-11 px-5">
+        <a href={`#${targetId}`} className="btn-primary h-11 rounded-lg px-5">
           Get tickets <ArrowRightIcon className="h-4 w-4" strokeWidth={2.4} />
         </a>
       </div>

@@ -10,12 +10,12 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
       <div>
         <Link
           href={`/organizer/events/${id}`}
-          className="inline-block py-2 text-sm font-medium text-zinc-500 transition-colors hover:text-brand-700"
+          className="inline-block py-2 text-sm font-medium text-muted transition-colors hover:text-brand-700"
         >
           ← {event.title}
         </Link>
         <h1 className="font-display text-3xl font-bold tracking-tight">Check-in scanner</h1>
-        <p className="text-sm text-zinc-500">Point the camera at a guest&apos;s QR code, or type the code.</p>
+        <p className="text-sm text-muted">Point the camera at a guest&apos;s QR code, or type the code.</p>
       </div>
       <Scanner eventId={id} />
     </div>

@@ -17,7 +17,7 @@ export default function TicketOptions({
   return (
     <div className="card overflow-hidden">
       <div className="px-5 pb-3 pt-5">
-        <h2 className="text-lg font-extrabold">Tickets</h2>
+        <h2 className="text-2xl font-medium">Tickets</h2>
         <p className="text-sm text-muted">Choose a ticket type to continue.</p>
       </div>
 
@@ -30,23 +30,23 @@ export default function TicketOptions({
           return (
             <li key={t.id}>
               <div
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 transition ${
-                  soldOut ? "border-line bg-zinc-50 opacity-60" : "border-line bg-white hover:border-brand-200"
+                className={`flex items-center gap-3 rounded-xl border p-3.5 transition ${
+                  soldOut ? "border-line bg-sand/50 opacity-60" : "border-line bg-white hover:border-[#cfc1ab]"
                 }`}
               >
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-sand text-ink">
                   <TicketIcon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold text-ink">{t.name}</p>
-                  <p className={`text-xs font-medium ${!soldOut && left <= 20 ? "text-orange-600" : "text-muted"}`}>
+                  <p className="truncate font-semibold text-ink">{t.name}</p>
+                  <p className={`text-xs font-medium ${!soldOut && left <= 20 ? "text-hot" : "text-muted"}`}>
                     {soldOut ? "Sold out" : left <= 20 ? `Only ${left} left` : `${left.toLocaleString()} available`}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <p className="font-extrabold text-ink">{naira(t.priceKobo)}</p>
+                  <p className="font-display text-lg font-semibold text-ink">{naira(t.priceKobo)}</p>
                   {!soldOut && (
-                    <Link href={href} className="btn-primary h-8 px-4 text-xs">
+                    <Link href={href} className="btn-primary h-8 rounded-lg px-4 text-xs">
                       Select
                     </Link>
                   )}

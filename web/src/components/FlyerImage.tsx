@@ -1,8 +1,8 @@
 /* eslint-disable @next/next/no-img-element -- uploads are already resized, and next/image would bill each one */
 
 /**
- * An event flyer. `contain` shows the whole flyer (text on flyers must never be cut off) on a
- * blurred, enlarged copy of itself, so any shape fills the frame. `cover` crops, for small thumbnails.
+ * An event flyer. `contain` shows the whole flyer (text on flyers must never be cut off) on a dark mat,
+ * like a framed poster. `cover` crops, for small thumbnails.
  * Fills its parent, so give the parent a size.
  */
 export default function FlyerImage({
@@ -21,16 +21,8 @@ export default function FlyerImage({
     return <img src={src} alt={alt} loading={loading} decoding="async" className="h-full w-full object-cover" />;
   }
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#150833]">
-      <img
-        src={src}
-        alt=""
-        aria-hidden
-        loading={loading}
-        decoding="async"
-        className="absolute inset-0 h-full w-full scale-125 object-cover opacity-80 blur-2xl saturate-150"
-      />
-      <img src={src} alt={alt} loading={loading} decoding="async" className="relative h-full w-full object-contain" />
+    <div className="h-full w-full bg-[#1f1a14]">
+      <img src={src} alt={alt} loading={loading} decoding="async" className="h-full w-full object-contain" />
     </div>
   );
 }
