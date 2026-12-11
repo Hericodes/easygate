@@ -1,0 +1,291 @@
+import { prisma } from "./db";
+import { issueToken } from "./auth-tokens";
+import { layout, sendEmail } from "./email";
+import { dateParts, money } from "./format";
+import { SITE } from "./site";
+
+/**
+ * Every email Look4Event sends. Each loads what it needs itself, so callers just pass an id
+ * (usually through later(), after the response has gone).
+ */
+
+const when = (d: Date) => {
+  const p = dateParts(d);
+  return `${p.weekday}, ${p.day} ${p.month} ${p.year} at ${p.time}`;
+};
+
+export async function sendVerifyEmail(user: { id: string; email: string; name: string }) {
+  const token = await issueToken(user, "VERIFY_EMAIL");
+  const { html, text } = layout({
+    heading: "Confirm your email",
+    paragraphs: [
+      `Hi ${user.name.split(" ")[0]}, tap the button to confirm this is your email address.`,
+      "You need a confirmed email to get free tickets and to send tickets to friends.",
+    ],
+    button: { label: "Confirm my email", href: `/verify-email?token=${token}` },
+    footer: "The link works for 3 days. If you didn't create a Look4Event account, ignore this email.",
+  });
+  return sendEmail({ to: user.email, subject: "Confirm your Look4Event email", html, text });
+}
+
+export async function sendPasswordReset(user: { id: string; email: string; name: string }) {
+  const token = await issueToken(user, "RESET_PASSWORD");
+  const { html, text } = layout({
+    heading: "Reset your password",
+    paragraphs: [`Hi ${user.name.split(" ")[0]}, someone (hopefully you) asked to reset your Look4Event password.`],
+    button: { label: "Choose a new password", href: `/reset-password?token=${token}` },
+    footer: "The link works for 1 hour and only once. If you didn't ask for this, ignore this email; your password stays the same.",
+  });
+  return sendEmail({ to: user.email, subject: "Reset your Look4Event password", html, text });
+}
+
+export async function sendOrderReceipt(orderId: string) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      user: { select: { email: true, name: true } },
+      event: { select: { title: true, venue: true, startsAt: true } },
+      ticketType: { select: { name: true } },
+      tickets: { select: { code: true } },
+    },
+  });
+  if (!order || order.status !== "PAID") return;
+  const { html, text } = layout({
+    heading: `You're going to ${order.event.title}`,
+    paragraphs: [
+      `Hi ${order.user.name.split(" ")[0]}, your ${order.quantity === 1 ? "ticket is" : `${order.quantity} tickets are`} ready.`,
+      "Open My Tickets on Look4Event to show the QR code at the gate. Save it to your phone so it works without data.",
+    ],
+    details: [
+      ["Event", order.event.title],
+      ["When", when(order.event.startsAt)],
+      ["Where", order.event.venue],
+      ["Tickets", `${order.quantity} × ${order.ticketType.name}`],
+      ["Paid", money(order.amountKobo)],
+      ["Reference", order.reference],
+      ...order.tickets.map((t, i) => [`Ticket ${i + 1} code`, t.code] as [string, string]),
+    ],
+    button: { label: "Show my tickets", href: "/tickets" },
+  });
+  await sendEmail({ to: order.user.email, subject: `Your tickets: ${order.event.title}`, html, text });
+}
+
+export async function sendRefundNotice(orderId: string) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { user: { select: { email: true, name: true } }, event: { select: { title: true } } },
+  });
+  if (!order) return;
+  const paid = order.amountKobo > 0;
+  const { html, text } = layout({
+    heading: paid ? "Your refund is on its way" : "Your ticket has been cancelled",
+    paragraphs: [
+      `Hi ${order.user.name.split(" ")[0]}, your order for ${order.event.title} has been ${paid ? "refunded" : "cancelled"}.`,
+      ...(order.refundReason ? [`Reason: ${order.refundReason}.`] : []),
+      ...(paid
+        ? ["The money goes back to the card or account you paid with. Banks usually take 3 to 10 working days to show it."]
+        : []),
+      "The tickets from this order no longer work at the gate.",
+    ],
+    details: [
+      ["Order", order.reference],
+      ...(paid ? [["Amount", money(order.amountKobo)] as [string, string]] : []),
+    ],
+  });
+  await sendEmail({
+    to: order.user.email,
+    subject: paid ? `Refund for ${order.event.title}` : `Cancelled: ${order.event.title}`,
+    html,
+    text,
+  });
+}
+
+export async function sendApplicationReviewed(applicationId: string) {
+  const app = await prisma.organizerApplication.findUnique({
+    where: { id: applicationId },
+    include: { user: { select: { email: true, name: true } } },
+  });
+  if (!app || app.status === "PENDING") return;
+  const approved = app.status === "APPROVED";
+  const { html, text } = layout({
+    heading: approved ? "You're now a verified organizer" : "About your organizer application",
+    paragraphs: approved
+      ? [
+          `Congratulations ${app.user.name.split(" ")[0]}, ${app.orgName} can now sell tickets on Look4Event.`,
+          "Create your first event, upload the flyer and set your ticket prices. An admin checks each event before it goes live.",
+        ]
+      : [
+          `Hi ${app.user.name.split(" ")[0]}, we couldn't approve the application for ${app.orgName} this time.`,
+          ...(app.reviewNote ? [`Reason: ${app.reviewNote}`] : []),
+          "You can update your details and apply again.",
+        ],
+    button: approved ? { label: "Create an event", href: "/organizer/events/new" } : { label: "Apply again", href: "/organizers/apply" },
+  });
+  await sendEmail({
+    to: app.user.email,
+    subject: approved ? "Your Look4Event organizer account is approved" : "Your Look4Event organizer application",
+    html,
+    text,
+  });
+}
+
+/** Tells the organizer their event was approved or rejected; on approval, tells their followers too. */
+export async function sendEventReviewed(eventId: string) {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    include: { organizer: { select: { id: true, email: true, name: true } } },
+  });
+  if (!event || event.status === "PENDING") return;
+  const approved = event.status === "APPROVED";
+  const { html, text } = layout({
+    heading: approved ? `${event.title} is live` : `${event.title} wasn't approved`,
+    paragraphs: approved
+      ? ["Students can now find your event and buy tickets. Share the link everywhere: WhatsApp, Instagram, your class groups."]
+      : [event.reviewNote ? `Reason: ${event.reviewNote}` : "Contact the Look4Event team for details."],
+    button: approved
+      ? { label: "Open your event", href: `/organizer/events/${event.id}` }
+      : { label: "See details", href: `/organizer/events/${event.id}` },
+  });
+  await sendEmail({ to: event.organizer.email, subject: approved ? `Live: ${event.title}` : `Not approved: ${event.title}`, html, text });
+  if (approved) await sendNewEventToFollowers(event.id);
+}
+
+async function sendNewEventToFollowers(eventId: string) {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: {
+      title: true,
+      slug: true,
+      venue: true,
+      startsAt: true,
+      cancelledAt: true,
+      organizer: { select: { name: true, followers: { select: { follower: { select: { email: true, name: true } } } } } },
+    },
+  });
+  if (!event || event.cancelledAt || event.startsAt < new Date()) return;
+  for (const { follower } of event.organizer.followers) {
+    const { html, text } = layout({
+      heading: `New from ${event.organizer.name}: ${event.title}`,
+      paragraphs: [`Hi ${follower.name.split(" ")[0]}, ${event.organizer.name} just announced a new event.`],
+      details: [
+        ["When", when(event.startsAt)],
+        ["Where", event.venue],
+      ],
+      button: { label: "See the event", href: `/events/${event.slug}` },
+      footer: `You get this because you follow ${event.organizer.name} on Look4Event. Unfollow from their page to stop.`,
+    });
+    await sendEmail({ to: follower.email, subject: `New event: ${event.title}`, html, text });
+  }
+}
+
+/** Tells ticket holders that the date, time or venue changed. */
+export async function sendEventChanged(eventId: string, changes: string[]) {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { title: true, slug: true, venue: true, startsAt: true },
+  });
+  if (!event || !changes.length) return;
+  const holders = await prisma.ticket.findMany({
+    where: { eventId, voidedAt: null },
+    distinct: ["userId"],
+    select: { user: { select: { email: true, name: true } } },
+  });
+  for (const { user } of holders) {
+    const { html, text } = layout({
+      heading: `Update: ${event.title}`,
+      paragraphs: [
+        `Hi ${user.name.split(" ")[0]}, the organizer changed some details of an event you have tickets for.`,
+        ...changes,
+        "Your tickets still work. If you can no longer go, reply to this email or contact the organizer.",
+      ],
+      details: [
+        ["When", when(event.startsAt)],
+        ["Where", event.venue],
+      ],
+      button: { label: "See the event", href: `/events/${event.slug}` },
+    });
+    await sendEmail({ to: user.email, subject: `Changed: ${event.title}`, html, text });
+  }
+}
+
+export async function sendTicketTransferred(transferId: string) {
+  const t = await prisma.ticketTransfer.findUnique({
+    where: { id: transferId },
+    include: {
+      fromUser: { select: { name: true, email: true } },
+      toUser: { select: { name: true, email: true } },
+      ticket: { select: { code: true, event: { select: { title: true, startsAt: true, venue: true } }, ticketType: { select: { name: true } } } },
+    },
+  });
+  if (!t) return;
+  const ev = t.ticket.event;
+  const toMail = layout({
+    heading: `${t.fromUser.name} sent you a ticket`,
+    paragraphs: [`Hi ${t.toUser.name.split(" ")[0]}, you have a ${t.ticket.ticketType.name} ticket for ${ev.title}.`],
+    details: [
+      ["When", when(ev.startsAt)],
+      ["Where", ev.venue],
+      ["Ticket code", t.ticket.code],
+    ],
+    button: { label: "Show my ticket", href: `/tickets/${t.ticket.code}` },
+  });
+  await sendEmail({ to: t.toUser.email, subject: `Your ticket for ${ev.title}`, ...toMail });
+  const fromMail = layout({
+    heading: "Ticket sent",
+    paragraphs: [
+      `You sent your ${t.ticket.ticketType.name} ticket for ${ev.title} to ${t.toUser.name} (${t.toUser.email}).`,
+      "The old QR code no longer works. If you didn't do this, change your password and contact us straight away.",
+    ],
+  });
+  await sendEmail({ to: t.fromUser.email, subject: `You sent a ticket for ${ev.title}`, ...fromMail });
+}
+
+export async function sendStaffAdded(eventId: string, userId: string) {
+  const [event, user] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { id: true, title: true, startsAt: true, organizer: { select: { name: true } } } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } }),
+  ]);
+  if (!event || !user) return;
+  const { html, text } = layout({
+    heading: `You're on the door for ${event.title}`,
+    paragraphs: [
+      `${event.organizer.name} added you as door staff. You can scan guests' tickets for this event from your Look4Event account.`,
+      "Before the event, open the scanner once with internet and tap “Download guest list”, so scanning keeps working if the network drops at the gate.",
+    ],
+    details: [["When", when(event.startsAt)]],
+    button: { label: "Open the scanner", href: `/organizer/events/${event.id}/scan` },
+  });
+  await sendEmail({ to: user.email, subject: `Door staff: ${event.title}`, html, text });
+}
+
+export async function sendSupportRequest(requestId: string) {
+  const r = await prisma.supportRequest.findUnique({ where: { id: requestId } });
+  if (!r) return;
+  const { html, text } = layout({
+    heading: `Help request: ${r.topic.toLowerCase()}`,
+    paragraphs: [r.message],
+    details: [
+      ["From", `${r.name} <${r.email}>`],
+      ...(r.reference ? [["Order reference", r.reference] as [string, string]] : []),
+    ],
+    button: { label: "Open in admin", href: "/admin/support" },
+    footer: "Reply to this email to answer them directly.",
+  });
+  await sendEmail({ to: SITE.supportEmail, subject: `[Help] ${r.topic}: ${r.name}`, html, text, replyTo: r.email });
+}
+
+export async function sendPayoutRecorded(payoutId: string) {
+  const p = await prisma.payout.findUnique({ where: { id: payoutId }, include: { organizer: { select: { email: true, name: true } } } });
+  if (!p) return;
+  const { html, text } = layout({
+    heading: `We've paid you ${money(p.amountKobo)}`,
+    paragraphs: [`Hi ${p.organizer.name.split(" ")[0]}, a payout for your ticket sales has been sent to your bank account.`],
+    details: [
+      ["Amount", money(p.amountKobo)],
+      ...(p.reference ? [["Reference", p.reference] as [string, string]] : []),
+      ...(p.note ? [["Note", p.note] as [string, string]] : []),
+    ],
+    button: { label: "See your earnings", href: "/organizer/payouts" },
+  });
+  await sendEmail({ to: p.organizer.email, subject: `Payout sent: ${money(p.amountKobo)}`, html, text });
+}

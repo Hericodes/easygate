@@ -17,6 +17,7 @@ export default function Header({ user, unread }: { user: SessionUser | null; unr
         <nav aria-label="Main" className="ml-8 hidden items-center gap-1 md:flex">
           <NavLink href="/events" match={["/events"]}>Events</NavLink>
           {user && <NavLink href="/tickets">My tickets</NavLink>}
+          {user && <NavLink href="/saved">Saved</NavLink>}
           {organizer ? (
             <NavLink href="/organizer">Dashboard</NavLink>
           ) : (

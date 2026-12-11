@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 
 const ERRORS: Record<string, string> = {
   "payment-failed": "Payment didn't go through. You haven't been charged for any tickets.",
-  "sold-out": "Tickets sold out while you were paying. Contact support for a refund.",
+  "sold-out": "Tickets sold out while you were paying. We're refunding you in full automatically; it usually shows in 3 to 10 working days.",
+  "event-cancelled": "This event was cancelled while you were paying. We're refunding you in full automatically.",
   "verify-failed": "We couldn't confirm your payment yet. If you were charged, your ticket will appear here shortly.",
   "order-not-found": "We couldn't find that order.",
   "missing-reference": "Payment reference missing.",
@@ -34,13 +35,15 @@ export default async function TicketsPage({
       id: true,
       code: true,
       checkedInAt: true,
+      voidedAt: true,
       ticketType: { select: { name: true } },
       event: { select: { title: true, venue: true, startsAt: true, endsAt: true, category: true, imageUrl: true } },
     },
     orderBy: { event: { startsAt: "asc" } },
   });
-  const upcoming = tickets.filter((t) => !hasEnded(t.event));
-  const past = tickets.filter((t) => hasEnded(t.event)).reverse();
+  // Refunded tickets move to Past, so Upcoming only shows tickets that work at the gate.
+  const upcoming = tickets.filter((t) => !hasEnded(t.event) && !t.voidedAt);
+  const past = tickets.filter((t) => hasEnded(t.event) || t.voidedAt).reverse();
   const showPast = view === "past";
   const list = showPast ? past : upcoming;
   const success = Boolean(ref && !error);
@@ -70,7 +73,8 @@ export default async function TicketsPage({
       )}
       {error && (
         <div className="animate-pop rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
-          {ERRORS[error] ?? "Something went wrong."}
+          {ERRORS[error] ?? "Something went wrong."}{" "}
+          <Link href="/help" className="font-semibold underline">Get help</Link>
         </div>
       )}
 

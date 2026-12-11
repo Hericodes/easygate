@@ -12,10 +12,13 @@
     "postinstall": "prisma generate",
     "vercel-build": "node scripts/vercel-build.mjs",
     "db:deploy": "prisma migrate deploy",
-    "make-admin": "tsx prisma/make-admin.ts"
+    "make-admin": "tsx prisma/make-admin.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/client": "^6.16.2",
+    "@sentry/nextjs": "^11.26.0",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.2",
     "html5-qrcode": "^2.3.8",
     "jose": "^6.1.0",
@@ -27,9 +30,11 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.3",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -38,7 +43,8 @@
     "prisma": "^6.16.2",
     "tailwindcss": "^4",
     "tsx": "^4.20.5",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

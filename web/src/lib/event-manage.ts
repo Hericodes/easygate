@@ -1,0 +1,210 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "./db";
+import { UserError } from "./api";
+import { isAdmin, type SessionUser } from "./auth";
+import { isCampus } from "./campus";
+import { dateParts, hasEnded } from "./format";
+import { ownsFlyer } from "./images";
+import { toKobo, type EventInput } from "./event-input";
+import { audit } from "./audit";
+import { refundOrder, releaseOrder } from "./tickets";
+import { later } from "./later";
+import { layout, sendEmail } from "./email";
+import { sendEventChanged } from "./notify";
+
+/** An event the user may manage: its organizer, or any admin. Throws 404/403 otherwise. */
+export async function loadManagedEvent(eventId: string, user: SessionUser | null) {
+  if (!user) throw new UserError("Log in first", 401);
+  const event = await prisma.event.findUnique({ where: { id: eventId }, include: { ticketTypes: true } });
+  if (!event) throw new UserError("Event not found", 404);
+  if (event.organizerId !== user.id && !isAdmin(user)) throw new UserError("You can only manage your own events", 403);
+  return event;
+}
+
+const fmt = (d: Date) => {
+  const p = dateParts(d);
+  return `${p.weekday} ${p.day} ${p.month}, ${p.time}`;
+};
+
+/**
+ * Saves an organizer's changes. Rules, so nobody who already paid is short-changed:
+ *  - a ticket type's price can only change while none are sold or being paid for
+ *  - its quantity can't go below what's sold or being paid for
+ *  - a ticket type can only be removed if nobody ever ordered it
+ * Ticket holders are emailed when the date, time or venue changes.
+ * A rejected event goes back to review when edited; edits to a live event are flagged for admins.
+ */
+export async function updateEvent(eventId: string, user: SessionUser, data: EventInput) {
+  const event = await loadManagedEvent(eventId, user);
+  if (event.cancelledAt) throw new UserError("This event is cancelled and can't be edited");
+  if (hasEnded(event)) throw new UserError("This event has ended and can't be edited");
+  if (data.endsAt && data.endsAt <= data.startsAt) throw new UserError("The event must end after it starts");
+  if (data.startsAt.getTime() !== event.startsAt.getTime() && data.startsAt < new Date()) {
+    throw new UserError("The new start time must be in the future");
+  }
+  if (data.imageUrl && data.imageUrl !== event.imageUrl && !(await ownsFlyer(user.id, data.imageUrl))) {
+    throw new UserError("Upload the flyer again, then save");
+  }
+
+  const changes: string[] = [];
+  if (data.startsAt.getTime() !== event.startsAt.getTime()) {
+    changes.push(`New start time: ${fmt(data.startsAt)} (was ${fmt(event.startsAt)}).`);
+  }
+  if ((data.endsAt?.getTime() ?? null) !== (event.endsAt?.getTime() ?? null) && data.endsAt) {
+    changes.push(`New end time: ${fmt(data.endsAt)}.`);
+  }
+  if (data.venue !== event.venue) changes.push(`New venue: ${data.venue} (was ${event.venue}).`);
+
+  const keep = new Set(data.ticketTypes.filter((t) => t.id).map((t) => t.id!));
+  for (const id of keep) {
+    if (!event.ticketTypes.some((t) => t.id === id)) throw new UserError("A ticket type doesn't belong to this event");
+  }
+  const removed = event.ticketTypes.filter((t) => !keep.has(t.id));
+
+  const admin = isAdmin(user);
+  await prisma.$transaction(async (tx) => {
+    for (const t of removed) {
+      const orders = await tx.order.count({ where: { ticketTypeId: t.id } });
+      if (orders > 0) {
+        throw new UserError(`“${t.name}” has orders, so it can't be removed. Lower its quantity to stop selling it.`);
+      }
+      await tx.ticketType.delete({ where: { id: t.id } });
+    }
+    for (const t of data.ticketTypes) {
+      const priceKobo = toKobo(t.priceNaira);
+      if (!t.id) {
+        await tx.ticketType.create({ data: { eventId, name: t.name, priceKobo, quantity: t.quantity } });
+        continue;
+      }
+      // Conditional, so a sale landing at the same moment can't slip under the new limits.
+      const n = await tx.$executeRaw`
+        UPDATE "TicketType" SET "name" = ${t.name}, "quantity" = ${t.quantity}, "priceKobo" = ${priceKobo}
+        WHERE "id" = ${t.id} AND "sold" + "held" <= ${t.quantity}
+          AND ("priceKobo" = ${priceKobo} OR "sold" + "held" = 0)`;
+      if (n === 0) {
+        const cur = event.ticketTypes.find((x) => x.id === t.id)!;
+        const taken = cur.sold + cur.held;
+        throw new UserError(
+          cur.priceKobo !== priceKobo && taken > 0
+            ? `“${cur.name}” already has buyers, so its price can't change. Add a new ticket type instead.`
+            : `“${cur.name}” already has ${taken} sold or being paid for, so its quantity can't go below that.`,
+        );
+      }
+    }
+    await tx.event.update({
+      where: { id: eventId },
+      data: {
+        title: data.title,
+        description: data.description,
+        category: data.category,
+        venue: data.venue,
+        startsAt: data.startsAt,
+        endsAt: data.endsAt ?? null,
+        imageUrl: data.imageUrl || null,
+        ...(data.campus && isCampus(data.campus) ? { campus: data.campus } : {}),
+        ...(data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),
+        ...(event.status === "REJECTED" && !admin
+          ? { status: "PENDING", reviewNote: null, reviewedAt: null } // fixed and sent back for review
+          : event.status === "APPROVED" && !admin
+            ? { editedAt: new Date() }
+            : {}),
+      } satisfies Prisma.EventUpdateInput,
+    });
+  });
+
+  await audit({
+    actorId: user.id,
+    action: "EVENT_EDITED",
+    targetType: "EVENT",
+    targetId: eventId,
+    summary: `Edited ${data.title}${changes.length ? ` (${changes.length} change${changes.length === 1 ? "" : "s"} emailed to ticket holders)` : ""}`,
+    detail: { changes },
+  });
+  if (changes.length) later(() => sendEventChanged(eventId, changes));
+  return prisma.event.findUniqueOrThrow({ where: { id: eventId }, include: { ticketTypes: true } });
+}
+
+/**
+ * Cancels an event: stops sales, voids every ticket, and refunds every paid order.
+ * Refunds go out in the background; any Paystack couldn't take are retried daily (and shown to admins).
+ */
+export async function cancelEvent(eventId: string, user: SessionUser, reason: string) {
+  const event = await loadManagedEvent(eventId, user);
+  if (event.cancelledAt) throw new UserError("This event is already cancelled");
+
+  const marked = await prisma.event.updateMany({
+    where: { id: eventId, cancelledAt: null },
+    data: { cancelledAt: new Date(), cancelReason: reason },
+  });
+  if (marked.count === 0) throw new UserError("This event is already cancelled");
+
+  // People in the middle of paying: free their seats. A payment that still lands is refunded automatically.
+  const holding = await prisma.order.findMany({ where: { eventId, status: "PENDING" }, select: { reference: true } });
+  for (const o of holding) await releaseOrder(o.reference);
+
+  const paid = await prisma.order.findMany({ where: { eventId, status: "PAID" }, select: { id: true } });
+  await audit({
+    actorId: user.id,
+    action: "EVENT_CANCELLED",
+    targetType: "EVENT",
+    targetId: eventId,
+    summary: `Cancelled ${event.title}: ${paid.length} order${paid.length === 1 ? "" : "s"} to refund`,
+    detail: { reason },
+  });
+
+  later(async () => {
+    await emailCancellation(eventId);
+    for (const o of paid) {
+      try {
+        await refundOrder(o.id, `The event was cancelled: ${reason}`);
+      } catch (err) {
+        console.error("Refund after cancellation failed", o.id, err);
+      }
+    }
+  });
+  return { refunds: paid.length };
+}
+
+async function emailCancellation(eventId: string) {
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { title: true, startsAt: true, cancelReason: true } });
+  if (!event) return;
+  const buyers = await prisma.order.findMany({
+    where: { eventId, status: { in: ["PAID", "REFUND_PENDING", "REFUNDED"] } },
+    distinct: ["userId"],
+    select: { amountKobo: true, user: { select: { email: true, name: true } } },
+  });
+  for (const b of buyers) {
+    const { html, text } = layout({
+      heading: `${event.title} has been cancelled`,
+      paragraphs: [
+        `Hi ${b.user.name.split(" ")[0]}, sorry: the organizer cancelled ${event.title} (${fmt(event.startsAt)}).`,
+        ...(event.cancelReason ? [`Reason: ${event.cancelReason}`] : []),
+        b.amountKobo > 0
+          ? "We're refunding your payment in full. It goes back to the card or account you paid with; banks usually take 3 to 10 working days."
+          : "Your free tickets have been cancelled.",
+      ],
+      button: { label: "See my orders", href: "/tickets/history" },
+    });
+    await sendEmail({ to: b.user.email, subject: `Cancelled: ${event.title}`, html, text });
+  }
+}
+
+/** Retries refunds Paystack didn't accept yet (called by the daily job and by admins). */
+export async function retryPendingRefunds(limit = 50) {
+  const orders = await prisma.order.findMany({
+    where: { status: "REFUND_PENDING", refundRequestedAt: null },
+    orderBy: { createdAt: "asc" },
+    take: limit,
+    select: { id: true, refundReason: true },
+  });
+  let done = 0;
+  for (const o of orders) {
+    try {
+      await refundOrder(o.id, o.refundReason ?? "Refund");
+      done++;
+    } catch (err) {
+      console.error("Refund retry failed", o.id, err);
+    }
+  }
+  return { tried: orders.length, done };
+}

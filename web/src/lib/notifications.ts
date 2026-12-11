@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 import { isAdmin, isOrganizer, type SessionUser } from "./auth";
-import { dateParts, soonLabel } from "./format";
+import { dateParts, naira, soonLabel } from "./format";
 
 /** Cookie holding when the user last opened the notifications page (ms timestamp). */
 export const SEEN_COOKIE = "eg_notif_seen";
@@ -22,19 +22,22 @@ const DAY = 24 * HOUR;
 
 /**
  * Notifications are worked out from real data each time (nothing is stored):
- * upcoming events you hold tickets for, unfinished payments, your organizer
- * application, recent sales (organizers) and applications to review (admins).
+ * upcoming events you hold tickets for, unfinished payments, refunds, cancelled events,
+ * tickets sent to you, door duty, new events from organizers you follow, your organizer
+ * application, recent sales (organizers) and things to review (admins).
  */
 export async function getNotifications(user: SessionUser): Promise<Notice[]> {
   const now = Date.now();
   const organizer = isOrganizer(user);
 
   const admin = isAdmin(user);
-  const [tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents] = await Promise.all([
+  // Both batches start at once: each query is a round trip to the database.
+  const batchA = Promise.all([
     prisma.ticket.findMany({
       where: {
         userId: user.id,
         checkedInAt: null,
+        voidedAt: null,
         event: { startsAt: { gte: new Date(now - 6 * HOUR), lte: new Date(now + 7 * DAY) } },
       },
       select: {
@@ -46,7 +49,7 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       orderBy: { event: { startsAt: "asc" } },
     }),
     prisma.order.findMany({
-      where: { userId: user.id, status: "PENDING", createdAt: { gte: new Date(now - DAY), lte: new Date(now - 15 * MINUTE) } },
+      where: { userId: user.id, status: { in: ["PENDING", "EXPIRED"] }, createdAt: { gte: new Date(now - DAY), lte: new Date(now - 15 * MINUTE) } },
       select: { id: true, createdAt: true, event: { select: { title: true, slug: true } } },
       orderBy: { createdAt: "desc" },
       take: 3,
@@ -76,7 +79,104 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       : Promise.resolve([]),
   ]);
 
+  const batchB = Promise.all([
+    prisma.order.findMany({
+      where: { userId: user.id, status: { in: ["REFUND_PENDING", "REFUNDED"] }, refundRequestedAt: { gte: new Date(now - 30 * DAY) } },
+      select: { id: true, status: true, amountKobo: true, refundRequestedAt: true, refundedAt: true, eventId: true, event: { select: { title: true } } },
+    }),
+    // Cancelled events you had a ticket to (paid ones also get a refund notice; this covers free tickets too).
+    prisma.event.findMany({
+      where: { cancelledAt: { gte: new Date(now - 30 * DAY) }, tickets: { some: { userId: user.id } } },
+      select: { id: true, slug: true, title: true, cancelledAt: true, cancelReason: true },
+    }),
+    prisma.ticketTransfer.findMany({
+      where: { toUserId: user.id, createdAt: { gte: new Date(now - 14 * DAY) } },
+      select: { id: true, createdAt: true, fromUser: { select: { name: true } }, ticket: { select: { code: true, voidedAt: true, event: { select: { title: true } } } } },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+    }),
+    prisma.eventStaff.findMany({
+      where: { userId: user.id, event: { cancelledAt: null, startsAt: { gte: new Date(now - 6 * HOUR) } } },
+      select: { id: true, createdAt: true, eventId: true, event: { select: { title: true, organizer: { select: { name: true } } } } },
+    }),
+    prisma.event.findMany({
+      where: {
+        status: "APPROVED",
+        cancelledAt: null,
+        reviewedAt: { gte: new Date(now - 7 * DAY) },
+        startsAt: { gt: new Date(now) },
+        organizer: { followers: { some: { followerId: user.id } } },
+      },
+      select: { id: true, slug: true, title: true, reviewedAt: true, createdAt: true, organizer: { select: { name: true } } },
+      orderBy: { reviewedAt: "desc" },
+      take: 5,
+    }),
+  ]);
+  const [[tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents], [refunds, cancelled, received, doorDuty, followedEvents]] =
+    await Promise.all([batchA, batchB]);
+
   const notes: Notice[] = [];
+
+  const refundedEvents = new Set<string>();
+  for (const o of refunds) {
+    refundedEvents.add(o.eventId);
+    const done = o.status === "REFUNDED";
+    notes.push({
+      id: `refund-${o.id}-${o.status}`,
+      kind: "payment",
+      title: done ? `Refund sent for ${o.event.title}` : `Refund on its way for ${o.event.title}`,
+      body: done
+        ? `${naira(o.amountKobo)} is back with your bank. It can take a few days to show.`
+        : `We've asked Paystack to return ${naira(o.amountKobo)} to you. This usually takes up to 10 working days.`,
+      href: "/tickets/history",
+      at: (done ? o.refundedAt : null) ?? o.refundRequestedAt ?? new Date(now),
+    });
+  }
+
+  for (const e of cancelled) {
+    if (refundedEvents.has(e.id)) continue;
+    notes.push({
+      id: `cancelled-${e.id}`,
+      kind: "payment",
+      title: `${e.title} was cancelled`,
+      body: e.cancelReason ? `The organizer said: ${e.cancelReason}` : "Sorry! Your ticket no longer works.",
+      href: `/events/${e.slug}`,
+      at: e.cancelledAt ?? new Date(now),
+    });
+  }
+
+  for (const t of received) {
+    notes.push({
+      id: `transfer-${t.id}`,
+      kind: "reminder",
+      title: `${t.fromUser.name} sent you a ticket`,
+      body: t.ticket.voidedAt ? `For ${t.ticket.event.title}. This ticket has since been cancelled.` : `For ${t.ticket.event.title}. It's in My tickets, ready for the gate.`,
+      href: `/tickets/${t.ticket.code}`,
+      at: t.createdAt,
+    });
+  }
+
+  for (const s of doorDuty) {
+    notes.push({
+      id: `staff-${s.id}`,
+      kind: "organizer",
+      title: `You're on the door for ${s.event.title}`,
+      body: `${s.event.organizer.name} added you as door staff. Open the scanner on the day to check guests in.`,
+      href: `/organizer/events/${s.eventId}/scan`,
+      at: s.createdAt,
+    });
+  }
+
+  for (const e of followedEvents) {
+    notes.push({
+      id: `followed-${e.id}`,
+      kind: "reminder",
+      title: `New from ${e.organizer.name}: ${e.title}`,
+      body: "An organizer you follow just posted an event.",
+      href: `/events/${e.slug}`,
+      at: e.reviewedAt ?? e.createdAt,
+    });
+  }
 
   // One reminder per upcoming event you hold a ticket for.
   const reminded = new Set<string>();

@@ -1,0 +1,94 @@
+import { SITE, siteUrl } from "./site";
+
+/**
+ * Sends email through Resend (https://resend.com) when RESEND_API_KEY is set.
+ * Without it (local development), emails are printed to the server console instead, links included,
+ * so every flow can still be tried.
+ */
+export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY);
+
+const FROM = () => process.env.EMAIL_FROM?.trim() || `${SITE.name} <onboarding@resend.dev>`;
+
+export type Email = { to: string; subject: string; html: string; text: string; replyTo?: string };
+
+/** Sends one email. Never throws: a failed email must not break the action that triggered it. */
+export async function sendEmail(email: Email): Promise<boolean> {
+  if (!emailEnabled()) {
+    console.log(`\n[email to ${email.to}] ${email.subject}\n${email.text}\n`);
+    return false;
+  }
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: FROM(),
+        to: [email.to],
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+      }),
+    });
+    if (!res.ok) {
+      console.error("Email failed", res.status, await res.text().catch(() => ""));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Email failed", err);
+    return false;
+  }
+}
+
+const esc = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/**
+ * A plain, readable email: heading, paragraphs, an optional button and an optional detail table.
+ * Inline styles only, because email apps ignore stylesheets.
+ */
+export function layout(input: {
+  heading: string;
+  paragraphs: string[];
+  button?: { label: string; href: string };
+  details?: [string, string][];
+  footer?: string;
+}) {
+  const url = (href: string) => (href.startsWith("http") ? href : siteUrl() + href);
+  const html = `<!doctype html><html><body style="margin:0;background:#f5efe6;font-family:Arial,Helvetica,sans-serif;color:#1f1a14">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5efe6;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fffcf7;border:1px solid #e6dccd;border-radius:14px">
+<tr><td style="padding:24px 28px 8px;font-size:13px;letter-spacing:2px;color:#6e6558">LOOK4EVENT</td></tr>
+<tr><td style="padding:4px 28px 8px;font-size:24px;line-height:1.25;font-family:Georgia,serif">${esc(input.heading)}</td></tr>
+${input.paragraphs.map((p) => `<tr><td style="padding:8px 28px;font-size:15px;line-height:1.55">${esc(p)}</td></tr>`).join("")}
+${
+  input.details?.length
+    ? `<tr><td style="padding:8px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e6dccd">${input.details
+        .map(
+          ([k, v]) =>
+            `<tr><td style="padding:8px 0;font-size:13px;color:#6e6558;border-bottom:1px solid #e6dccd">${esc(k)}</td><td align="right" style="padding:8px 0;font-size:14px;border-bottom:1px solid #e6dccd;font-weight:bold">${esc(v)}</td></tr>`,
+        )
+        .join("")}</table></td></tr>`
+    : ""
+}
+${
+  input.button
+    ? `<tr><td style="padding:16px 28px 8px"><a href="${esc(url(input.button.href))}" style="display:inline-block;background:#6415f5;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${esc(input.button.label)}</a></td></tr>`
+    : ""
+}
+<tr><td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#6e6558">${esc(
+    input.footer ?? `Questions? Reply to this email or write to ${SITE.supportEmail}.`,
+  )}</td></tr>
+</table></td></tr></table></body></html>`;
+  const text = [
+    input.heading,
+    "",
+    ...input.paragraphs,
+    ...(input.details?.length ? ["", ...input.details.map(([k, v]) => `${k}: ${v}`)] : []),
+    ...(input.button ? ["", `${input.button.label}: ${url(input.button.href)}`] : []),
+    "",
+    input.footer ?? `Questions? Write to ${SITE.supportEmail}.`,
+  ].join("\n");
+  return { html, text };
+}

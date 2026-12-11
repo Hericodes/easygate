@@ -10,9 +10,9 @@ import { AlertIcon, CheckIcon, ImagePlusIcon, TrashIcon } from "./icons";
  * the uploaded address goes in a hidden `imageUrl` field for the form.
  * `onBusy` tells the form to wait while an upload is running.
  */
-export default function FlyerUpload({ onBusy }: { onBusy?: (busy: boolean) => void }) {
+export default function FlyerUpload({ onBusy, initialUrl = "" }: { onBusy?: (busy: boolean) => void; initialUrl?: string }) {
   const input = useRef<HTMLInputElement>(null);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(initialUrl);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

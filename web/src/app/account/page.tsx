@@ -2,7 +2,8 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isAdmin, isOrganizer, ROLE_LABEL } from "@/lib/auth";
+import { getCurrentUser, isAdmin, isOrganizer, needsEmailVerification, ROLE_LABEL } from "@/lib/auth";
+import { campusInfo, CAMPUSES, multiCampus } from "@/lib/campus";
 import { countUnread, SEEN_COOKIE } from "@/lib/notifications";
 import { dateParts, naira, soonLabel } from "@/lib/format";
 import AvatarUpload from "@/components/AvatarUpload";
@@ -10,6 +11,7 @@ import EventCover from "@/components/EventCover";
 import LogoutButton from "@/components/LogoutButton";
 import PasswordForm from "@/components/PasswordForm";
 import ProfileForm from "@/components/ProfileForm";
+import VerifyEmailNotice from "@/components/VerifyEmailNotice";
 import {
   BadgeCheckIcon,
   BellIcon,
@@ -18,6 +20,9 @@ import {
   ClockIcon,
   CompassIcon,
   DashboardIcon,
+  HeartIcon,
+  HelpIcon,
+  LandmarkIcon,
   KeyIcon,
   LockIcon,
   MailIcon,
@@ -46,10 +51,11 @@ export default async function AccountPage() {
   const upcoming = {
     userId: session.id,
     checkedInAt: null,
+    voidedAt: null,
     event: { OR: [{ endsAt: { gt: now } }, { endsAt: null, startsAt: { gt: new Date(now.getTime() - 6 * 3600e3) } }] },
   };
 
-  const [user, paid, upcomingCount, attended, nextTicket, hosted, application, unread] = await Promise.all([
+  const [user, paid, upcomingCount, attended, nextTicket, hosted, application, unread, savedCount, doorDuty] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: session.id },
       select: {
@@ -59,6 +65,7 @@ export default async function AccountPage() {
         role: true,
         campus: true,
         avatarUrl: true,
+        bio: true,
         createdAt: true,
         passwordHash: true,
         googleId: true,
@@ -89,6 +96,10 @@ export default async function AccountPage() {
           select: { status: true },
         }),
     countUnread(session, seenAt),
+    prisma.savedEvent.count({ where: { userId: session.id } }),
+    prisma.eventStaff.count({
+      where: { userId: session.id, event: { cancelledAt: null, startsAt: { gte: new Date(now.getTime() - 24 * 3600e3) } } },
+    }),
   ]);
 
   const joined = new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric" }).format(user.createdAt);
@@ -97,6 +108,9 @@ export default async function AccountPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
+      {needsEmailVerification(session) && (
+        <VerifyEmailNotice email={user.email} reason="You need it for free tickets, transfers and password resets." />
+      )}
       {/* Profile header */}
       <section className="animate-fade-up border-b border-line pb-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-7">
@@ -106,10 +120,11 @@ export default async function AccountPage() {
               <RoleIcon className="h-3.5 w-3.5" /> {ROLE_LABEL[user.role] ?? user.role}
             </p>
             <h1 className="mt-2 truncate text-4xl font-medium sm:text-5xl">{user.name}</h1>
+            {user.bio && <p className="mt-2 max-w-xl text-sm text-ink/80">{user.bio}</p>}
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
               <span className="truncate">{user.email}</span>
               <span aria-hidden>·</span>
-              <span>{user.campus ?? "OOU"}</span>
+              <span>{campusInfo(user.campus).short}</span>
               <span aria-hidden>·</span>
               <span>Joined {joined}</span>
             </p>
@@ -160,6 +175,10 @@ export default async function AccountPage() {
           <nav aria-label="Account" className="card animate-fade-up divide-y divide-line overflow-hidden" style={{ animationDelay: "100ms" }}>
             <MenuLink href="/tickets" icon={<TicketIcon className="h-5 w-5" />} title="My tickets" sub={upcomingCount === 1 ? "1 upcoming" : `${upcomingCount} upcoming`} />
             <MenuLink href="/tickets/history" icon={<ReceiptIcon className="h-5 w-5" />} title="Order history" sub="Payments and receipts" />
+            <MenuLink href="/saved" icon={<HeartIcon className="h-5 w-5" />} title="Saved events" sub={savedCount === 1 ? "1 saved" : `${savedCount} saved`} />
+            {doorDuty > 0 && !organizer && (
+              <MenuLink href="/organizer/scan" icon={<ScanIcon className="h-5 w-5" />} title="Door duty" sub={doorDuty === 1 ? "1 event to scan for" : `${doorDuty} events to scan for`} />
+            )}
             <MenuLink
               href="/notifications"
               icon={<BellIcon className="h-5 w-5" />}
@@ -170,6 +189,7 @@ export default async function AccountPage() {
             {admin && (
               <MenuLink href="/admin" icon={<ShieldCheckIcon className="h-5 w-5" />} title="Admin panel" sub="Reviews, users and orders" />
             )}
+            <MenuLink href="/help" icon={<HelpIcon className="h-5 w-5" />} title="Help" sub="Payments, refunds and tickets" />
           </nav>
 
           <LogoutButton className="btn-ghost hidden w-full py-3.5 text-red-600 lg:flex" />
@@ -183,7 +203,11 @@ export default async function AccountPage() {
               title="Personal information"
               sub="Organizers see your name and email on their guest list when you buy a ticket."
             />
-            <ProfileForm initial={{ name: user.name, email: user.email, phone: user.phone ?? "" }} />
+            <ProfileForm
+              initial={{ name: user.name, email: user.email, phone: user.phone ?? "", bio: user.bio ?? "", campus: campusInfo(user.campus).code }}
+              campuses={multiCampus() ? CAMPUSES.map((c) => ({ code: c.code, name: c.name })) : []}
+              showBio={organizer}
+            />
           </section>
 
           <section id="settings" className="card animate-fade-up scroll-mt-24 p-5 sm:p-7" style={{ animationDelay: "180ms" }}>
@@ -324,9 +348,14 @@ function OrganizerCard({ hosted }: { hosted: number }) {
           <PlusIcon className="h-4 w-4" /> New event
         </Link>
       </div>
-      <Link href="/organizer/scan" className="mt-3 inline-flex w-full items-center justify-center gap-1.5 py-2 text-sm font-medium text-page/70 transition hover:text-page">
-        <ScanIcon className="h-4 w-4" /> Scan tickets at the gate
-      </Link>
+      <div className="mt-3 flex justify-center gap-5">
+        <Link href="/organizer/scan" className="inline-flex items-center gap-1.5 py-2 text-sm font-medium text-page/70 transition hover:text-page">
+          <ScanIcon className="h-4 w-4" /> Scan tickets
+        </Link>
+        <Link href="/organizer/payouts" className="inline-flex items-center gap-1.5 py-2 text-sm font-medium text-page/70 transition hover:text-page">
+          <LandmarkIcon className="h-4 w-4" /> Payouts
+        </Link>
+      </div>
     </section>
   );
 }
@@ -335,7 +364,7 @@ function BecomeOrganizerCard() {
   return (
     <section className="hero-surface grain animate-fade-up rounded-2xl p-6 text-page" style={{ animationDelay: "60ms" }}>
       <p className="eyebrow text-[#e8c99b]">For organizers</p>
-      <p className="mt-3 font-display text-2xl font-medium leading-snug">Hosting an event at OOU?</p>
+      <p className="mt-3 font-display text-2xl font-medium leading-snug">Hosting an event on campus?</p>
       <p className="mt-2 text-sm text-page/65">Apply to become an organizer and sell tickets on Look4Event.</p>
       <Link href="/organizers/apply" className="btn-white mt-5 h-10 w-full">
         Become an organizer

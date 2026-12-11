@@ -24,6 +24,20 @@ export default async function MockCheckout({
       })
     : null;
   if (!order || order.userId !== user.id) notFound();
+  if (order.status === "PAID") redirect(`/tickets?ref=${order.reference}`);
+  if (order.status !== "PENDING") {
+    return (
+      <div className="card mx-auto max-w-md p-6 text-center">
+        <h1 className="text-xl font-bold">This checkout has closed</h1>
+        <p className="mt-2 text-sm text-muted">
+          The tickets were held for 15 minutes and have been released. Start again from the event page.
+        </p>
+        <a href={`/events/${order.event.slug}`} className="btn-primary mt-5">
+          Back to the event
+        </a>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-md">

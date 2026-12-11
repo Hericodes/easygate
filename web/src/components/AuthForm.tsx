@@ -22,9 +22,12 @@ const PERKS = [
 export default function AuthForm({
   mode,
   googleEnabled,
+  campuses = [],
 }: {
   mode: "login" | "signup";
   googleEnabled: boolean;
+  /** Shown as a picker on sign-up when there's more than one campus. */
+  campuses?: { code: string; name: string }[];
 }) {
   const params = useSearchParams();
   const rawNext = params.get("next") ?? "";
@@ -123,8 +126,25 @@ export default function AuthForm({
             <label className="label" htmlFor="email">Email</label>
             <input id="email" name="email" type="email" required autoComplete="email" className="input" />
           </div>
+          {mode === "signup" && campuses.length > 1 && (
+            <div>
+              <label className="label" htmlFor="campus">Your campus</label>
+              <select id="campus" name="campus" className="input" defaultValue={campuses[0].code}>
+                {campuses.map((c) => (
+                  <option key={c.code} value={c.code}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
-            <label className="label" htmlFor="password">Password</label>
+            <div className="flex items-baseline justify-between gap-3">
+              <label className="label" htmlFor="password">Password</label>
+              {mode === "login" && (
+                <Link href="/forgot-password" className="text-xs font-semibold text-brand-600 hover:underline">
+                  Forgot password?
+                </Link>
+              )}
+            </div>
             <input
               id="password"
               name="password"

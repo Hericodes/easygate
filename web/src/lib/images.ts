@@ -1,4 +1,8 @@
+import { del, put } from "@vercel/blob";
 import { prisma } from "./db";
+
+/** With a Vercel Blob store connected (BLOB_READ_WRITE_TOKEN), new pictures are stored there instead of the database. */
+export const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 
 /**
  * Uploaded pictures (event flyers, profile photos).
@@ -69,11 +73,50 @@ export async function checkUploadRate(userId: string) {
 }
 
 export async function saveImage(userId: string, kind: ImageKind, bytes: Uint8Array, mimeType: string) {
+  let blobUrl: string | null = null;
+  if (blobEnabled()) {
+    const ext = mimeType.split("/")[1];
+    const blob = await put(`${kind.toLowerCase()}s/${userId}.${ext}`, Buffer.from(bytes), {
+      access: "public",
+      contentType: mimeType,
+      addRandomSuffix: true, // a new address per upload, so caches never show an old picture
+      cacheControlMaxAge: 31536000,
+    });
+    blobUrl = blob.url;
+  }
   const image = await prisma.image.create({
-    data: { uploaderId: userId, kind, mimeType, size: bytes.length, data: bytes },
+    data: { uploaderId: userId, kind, mimeType, size: bytes.length, data: blobUrl ? null : bytes, blobUrl },
     select: { id: true },
   });
   return imageUrl(image.id);
+}
+
+/** A picture's bytes, wherever it's stored (for building share images). */
+export async function readImageBytes(id: string): Promise<Buffer | null> {
+  const image = await prisma.image.findUnique({ where: { id }, select: { data: true, blobUrl: true } });
+  if (!image) return null;
+  if (image.data) return Buffer.from(image.data);
+  if (!image.blobUrl) return null;
+  const res = await fetch(image.blobUrl, { signal: AbortSignal.timeout(4000) });
+  return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+}
+
+/** Deletes pictures (and their Blob files). Only the uploader's own, of the given kind. */
+export async function deleteImages(ids: string[], uploaderId: string, kind: ImageKind) {
+  if (!ids.length) return;
+  const rows = await prisma.image.findMany({
+    where: { id: { in: ids }, uploaderId, kind },
+    select: { id: true, blobUrl: true },
+  });
+  const blobs = rows.map((r) => r.blobUrl).filter((u): u is string => Boolean(u));
+  if (blobs.length && blobEnabled()) {
+    try {
+      await del(blobs);
+    } catch (err) {
+      console.error("Couldn't delete pictures from Blob", err);
+    }
+  }
+  await prisma.image.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
 }
 
 /**
@@ -92,7 +135,7 @@ export async function deleteUnusedFlyers(userId: string) {
   });
   const usedIds = new Set(used.map((e) => imageIdFromUrl(e.imageUrl)));
   const unused = old.map((i) => i.id).filter((id) => !usedIds.has(id));
-  if (unused.length) await prisma.image.deleteMany({ where: { id: { in: unused }, uploaderId: userId } });
+  await deleteImages(unused, userId, "FLYER");
 }
 
 /** True if `url` is a flyer this account uploaded. */

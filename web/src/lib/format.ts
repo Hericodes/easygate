@@ -126,10 +126,15 @@ export function timeAgo(d: Date | string) {
   return `${p.day} ${p.month}`;
 }
 
+/** Tickets still on sale for one ticket type (seats held by people paying right now don't count). */
+export function ticketsLeft(t: { quantity: number; sold: number; held?: number }) {
+  return Math.max(0, t.quantity - t.sold - (t.held ?? 0));
+}
+
 /** Ticket availability across all of an event's ticket types. */
-export function availability(ticketTypes: readonly { quantity: number; sold: number }[]) {
+export function availability(ticketTypes: readonly { quantity: number; sold: number; held?: number }[]) {
   const capacity = ticketTypes.reduce((n, t) => n + t.quantity, 0);
-  const left = ticketTypes.reduce((n, t) => n + Math.max(0, t.quantity - t.sold), 0);
+  const left = ticketTypes.reduce((n, t) => n + ticketsLeft(t), 0);
   const soldOut = left <= 0;
   return { capacity, left, soldOut, sellingFast: !soldOut && (left <= 20 || left / capacity <= 0.2) };
 }
@@ -155,4 +160,23 @@ export function slugify(s: string) {
     "-" +
     Math.random().toString(36).slice(2, 7)
   );
+}
+
+/** A date as a Lagos wall-clock time for datetime-local inputs: "2026-12-24T20:00". */
+export function toLagosInput(d: Date | null | undefined) {
+  if (!d) return "";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(d)
+      .map((p) => [p.type, p.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
 }

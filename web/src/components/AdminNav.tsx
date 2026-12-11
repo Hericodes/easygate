@@ -4,14 +4,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /** Tabs across the admin area, with counts of what's waiting for review. */
-export default function AdminNav({ pendingEvents, pendingApplications }: { pendingEvents: number; pendingApplications: number }) {
+export default function AdminNav({
+  pendingEvents,
+  pendingApplications,
+  openHelp = 0,
+  refundsToRetry = 0,
+}: {
+  pendingEvents: number;
+  pendingApplications: number;
+  openHelp?: number;
+  refundsToRetry?: number;
+}) {
   const pathname = usePathname();
   const tabs: [string, string, number][] = [
     ["/admin", "Overview", 0],
     ["/admin/events", "Events", pendingEvents],
     ["/admin/applications", "Organizers", pendingApplications],
     ["/admin/users", "Users", 0],
-    ["/admin/orders", "Orders", 0],
+    ["/admin/orders", "Orders", refundsToRetry],
+    ["/admin/payouts", "Payouts", 0],
+    ["/admin/support", "Help requests", openHelp],
+    ["/admin/activity", "Activity", 0],
   ];
   return (
     <nav aria-label="Admin" className="no-scrollbar -mx-4 overflow-x-auto px-4">

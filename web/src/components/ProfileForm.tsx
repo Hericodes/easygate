@@ -3,9 +3,21 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-type Profile = { name: string; email: string; phone: string };
+type Profile = { name: string; email: string; phone: string; bio: string; campus: string };
 
-export default function ProfileForm({ initial }: { initial: Profile }) {
+/**
+ * Name, email, phone; plus campus (only when there's more than one) and a short bio
+ * (organizers: it shows on their public page).
+ */
+export default function ProfileForm({
+  initial,
+  campuses = [],
+  showBio = false,
+}: {
+  initial: Profile;
+  campuses?: { code: string; name: string }[];
+  showBio?: boolean;
+}) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -14,15 +26,19 @@ export default function ProfileForm({ initial }: { initial: Profile }) {
     e.preventDefault();
     setMsg(null);
     setLoading(true);
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     const res = await fetch("/api/account", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(e.currentTarget))),
+      body: JSON.stringify(data),
     });
     const body = await res.json();
     setLoading(false);
     if (!res.ok) return setMsg({ ok: false, text: body.error });
-    setMsg({ ok: true, text: "Profile saved" });
+    setMsg({
+      ok: true,
+      text: data.email.trim().toLowerCase() !== initial.email ? "Saved. Check your new inbox for a link to confirm the address." : "Profile saved",
+    });
     router.refresh();
   }
 
@@ -42,6 +58,24 @@ export default function ProfileForm({ initial }: { initial: Profile }) {
           <input id="phone" name="phone" type="tel" defaultValue={initial.phone} placeholder="0803 123 4567" className="input" />
         </div>
       </div>
+      {campuses.length > 1 && (
+        <div>
+          <label className="label" htmlFor="campus">Your campus</label>
+          <select id="campus" name="campus" defaultValue={initial.campus} className="input">
+            {campuses.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {showBio && (
+        <div>
+          <label className="label" htmlFor="bio">About you (shown on your organizer page)</label>
+          <textarea id="bio" name="bio" rows={3} maxLength={300} defaultValue={initial.bio} placeholder="Who you are and what you host" className="input py-3" />
+        </div>
+      )}
       {msg && (
         <p className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
           {msg.text}

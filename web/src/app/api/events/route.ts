@@ -1,42 +1,29 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { listUpcomingEvents } from "@/lib/events";
-import { CATEGORIES, slugify } from "@/lib/format";
-import { CAMPUS } from "@/lib/campus";
+import { slugify } from "@/lib/format";
+import { DEFAULT_CAMPUS, isCampus } from "@/lib/campus";
 import { ownsFlyer } from "@/lib/images";
+import { eventInput, toKobo } from "@/lib/event-input";
+import { audit } from "@/lib/audit";
+import { later } from "@/lib/later";
+import { sendEventReviewed } from "@/lib/notify";
 
+/** Upcoming events. ?q=&category=&campus=&cursor= (cursor = nextCursor from the previous page). */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
-  const events = await listUpcomingEvents({
-    q: sp.get("q") ?? undefined,
-    campus: sp.get("campus") ?? undefined,
-    category: sp.get("category") ?? undefined,
-  });
-  return NextResponse.json({ events });
+  const { events, nextCursor } = await listUpcomingEvents(
+    {
+      q: sp.get("q") ?? undefined,
+      campus: sp.get("campus") ?? undefined,
+      category: sp.get("category") ?? undefined,
+    },
+    { cursor: sp.get("cursor") ?? undefined, take: Number(sp.get("take")) || undefined },
+  );
+  return NextResponse.json({ events, nextCursor });
 }
-
-const createSchema = z.object({
-  title: z.string().trim().min(3, "Title is too short"),
-  description: z.string().trim().min(10, "Add a short description"),
-  category: z.enum(CATEGORIES.map((c) => c.value) as [string, ...string[]]),
-  venue: z.string().trim().min(2, "Enter the venue"),
-  startsAt: z.coerce.date(),
-  endsAt: z.coerce.date().optional(),
-  // A flyer uploaded first with POST /api/uploads.
-  imageUrl: z.string().trim().max(200).optional().or(z.literal("")),
-  ticketTypes: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1, "Name each ticket type"),
-        priceNaira: z.coerce.number().min(0, "Price can't be negative"),
-        quantity: z.coerce.number().int().min(1, "Quantity must be at least 1"),
-      }),
-    )
-    .min(1, "Add at least one ticket type"),
-});
 
 export async function POST(req: Request) {
   try {
@@ -44,12 +31,14 @@ export async function POST(req: Request) {
     if (!user) return jsonError("Log in first", 401);
     if (!isOrganizer(user)) return jsonError("Only approved organizers can create events. Apply at /organizers/apply", 403);
 
-    const data = createSchema.parse(await req.json());
+    const data = eventInput.parse(await req.json());
     if (data.startsAt < new Date()) return jsonError("Event must start in the future");
     if (data.endsAt && data.endsAt <= data.startsAt) return jsonError("The event must end after it starts");
     if (data.imageUrl && !(await ownsFlyer(user.id, data.imageUrl))) {
       return jsonError("Upload the flyer again, then submit");
     }
+    const campus = data.campus && isCampus(data.campus) ? data.campus : (isCampus(user.campus) ? user.campus : DEFAULT_CAMPUS);
+    const admin = isAdmin(user);
 
     const event = await prisma.event.create({
       data: {
@@ -57,23 +46,24 @@ export async function POST(req: Request) {
         title: data.title,
         description: data.description,
         category: data.category,
-        campus: CAMPUS,
+        campus,
         venue: data.venue,
         startsAt: data.startsAt,
-        endsAt: data.endsAt,
+        endsAt: data.endsAt ?? null,
         imageUrl: data.imageUrl || null,
+        maxPerUser: data.maxPerUser ?? 10,
         organizerId: user.id,
-        status: isAdmin(user) ? "APPROVED" : "PENDING",
-        reviewedAt: isAdmin(user) ? new Date() : null,
+        status: admin ? "APPROVED" : "PENDING",
+        reviewedAt: admin ? new Date() : null,
         ticketTypes: {
-          create: data.ticketTypes.map((t) => ({
-            name: t.name,
-            priceKobo: Math.round(t.priceNaira * 100),
-            quantity: t.quantity,
-          })),
+          create: data.ticketTypes.map((t) => ({ name: t.name, priceKobo: toKobo(t.priceNaira), quantity: t.quantity })),
         },
       },
     });
+    if (admin) {
+      await audit({ actorId: user.id, action: "EVENT_PUBLISHED", targetType: "EVENT", targetId: event.id, summary: `Published ${event.title} (admin, no review)` });
+      later(() => sendEventReviewed(event.id));
+    }
     return NextResponse.json({ event });
   } catch (err) {
     return handleError(err);

@@ -6,6 +6,7 @@ import { dateParts, hasEnded } from "@/lib/format";
 export type TicketCardData = {
   code: string;
   checkedInAt: Date | null;
+  voidedAt?: Date | null;
   ticketType: { name: string };
   event: {
     title: string;
@@ -20,7 +21,7 @@ export type TicketCardData = {
 /** One of your tickets in a list, with its status and a View ticket action. */
 export default function TicketCard({ ticket, index = 0 }: { ticket: TicketCardData; index?: number }) {
   const d = dateParts(ticket.event.startsAt);
-  const status = ticket.checkedInAt ? "used" : hasEnded(ticket.event) ? "ended" : "valid";
+  const status = ticket.voidedAt ? "void" : ticket.checkedInAt ? "used" : hasEnded(ticket.event) ? "ended" : "valid";
 
   return (
     <Link
@@ -58,11 +59,12 @@ export default function TicketCard({ ticket, index = 0 }: { ticket: TicketCardDa
   );
 }
 
-export function StatusBadge({ status }: { status: "valid" | "used" | "ended" }) {
+export function StatusBadge({ status }: { status: "valid" | "used" | "ended" | "void" }) {
   const styles = {
     valid: ["bg-emerald-50 text-emerald-700", "Valid"],
     used: ["bg-sand text-muted", "Used"],
     ended: ["bg-sand text-muted", "Event ended"],
+    void: ["bg-red-50 text-red-700", "Refunded"],
   } as const;
   const [cls, label] = styles[status];
   return (

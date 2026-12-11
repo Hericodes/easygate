@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { categoryMeta, eventDate, hasEnded, naira, timeAgo } from "@/lib/format";
@@ -13,10 +14,21 @@ export const dynamic = "force-dynamic";
 
 const TABS = [
   ["PENDING", "Waiting"],
+  ["EDITED", "Edited since approval"],
   ["APPROVED", "Live"],
   ["REJECTED", "Not approved"],
+  ["CANCELLED", "Cancelled"],
   ["ALL", "All"],
 ] as const;
+
+/** What each tab shows. */
+function tabWhere(tab: string): Prisma.EventWhereInput {
+  if (tab === "ALL") return {};
+  if (tab === "EDITED") return { status: "APPROVED", editedAt: { not: null }, cancelledAt: null };
+  if (tab === "CANCELLED") return { cancelledAt: { not: null } };
+  if (tab === "APPROVED") return { status: "APPROVED", cancelledAt: null };
+  return { status: tab };
+}
 
 export default async function AdminEvents({
   searchParams,
@@ -29,10 +41,10 @@ export default async function AdminEvents({
   const q = sp.q?.trim() || undefined;
 
   const [counts, events] = await Promise.all([
-    prisma.event.groupBy({ by: ["status"], _count: true }),
+    Promise.all(TABS.map(([t]) => prisma.event.count({ where: tabWhere(t) }))),
     prisma.event.findMany({
       where: {
-        ...(status === "ALL" ? {} : { status }),
+        ...tabWhere(status),
         ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}),
       },
       orderBy: status === "PENDING" ? { createdAt: "asc" } : { createdAt: "desc" },
@@ -43,8 +55,7 @@ export default async function AdminEvents({
       },
     }),
   ]);
-  const countFor = (s: string) =>
-    s === "ALL" ? counts.reduce((n, c) => n + c._count, 0) : (counts.find((c) => c.status === s)?._count ?? 0);
+  const countFor = (s: string) => counts[TABS.findIndex(([t]) => t === s)] ?? 0;
 
   return (
     <div className="space-y-4">
@@ -84,7 +95,7 @@ export default async function AdminEvents({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <EventStatusChip status={e.status} ended={hasEnded(e)} />
+                      <EventStatusChip status={e.status} ended={hasEnded(e)} cancelled={Boolean(e.cancelledAt)} edited={Boolean(e.editedAt)} />
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cat.tile}`}>{cat.label}</span>
                       <span className="text-[11px] text-muted">submitted {timeAgo(e.createdAt)}</span>
                     </div>
@@ -117,7 +128,11 @@ export default async function AdminEvents({
                   <Link href={`/events/${e.slug}`} className="btn-soft">
                     Preview page
                   </Link>
-                  <EventReviewActions id={e.id} status={e.status} sold={sold} />
+                  {e.cancelledAt ? (
+                    <p className="text-sm text-muted">Cancelled{e.cancelReason ? `: ${e.cancelReason}` : ""}</p>
+                  ) : (
+                    <EventReviewActions id={e.id} status={e.status} sold={sold} ended={hasEnded(e)} edited={Boolean(e.editedAt)} />
+                  )}
                 </div>
               </li>
             );

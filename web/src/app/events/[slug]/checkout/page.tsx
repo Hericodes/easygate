@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
-import { dateParts, hasEnded } from "@/lib/format";
+import { getCurrentUser, needsEmailVerification } from "@/lib/auth";
+import { dateParts, hasEnded, ticketsLeft } from "@/lib/format";
+import VerifyEmailNotice from "@/components/VerifyEmailNotice";
 import CheckoutForm from "@/components/CheckoutForm";
 import EmptyState from "@/components/EmptyState";
 import EventCover from "@/components/EventCover";
@@ -28,11 +29,19 @@ export default async function CheckoutPage({
   });
   if (!event || !event.published || event.status !== "APPROVED") notFound();
 
+  const [owned, holding] = await Promise.all([
+    prisma.ticket.count({ where: { userId: user.id, eventId: event.id, voidedAt: null } }),
+    prisma.order.aggregate({
+      where: { userId: user.id, eventId: event.id, status: "PENDING", expiresAt: { gt: new Date() } },
+      _sum: { quantity: true },
+    }),
+  ]);
+  const allowance = Math.max(0, event.maxPerUser - owned - (holding._sum.quantity ?? 0));
   const types = event.ticketTypes.map((t) => ({
     id: t.id,
     name: t.name,
     priceKobo: t.priceKobo,
-    left: Math.max(0, t.quantity - t.sold),
+    left: ticketsLeft(t),
   }));
   const selected = types.find((t) => t.id === type && t.left > 0) ?? types.find((t) => t.left > 0);
   const d = dateParts(event.startsAt);
@@ -63,7 +72,11 @@ export default async function CheckoutPage({
         </div>
       </section>
 
-      {hasEnded(event) ? (
+      {event.cancelledAt ? (
+        <EmptyState icon={<CalendarIcon className="h-7 w-7" />} title="This event was cancelled" text="Tickets are no longer on sale.">
+          <Link href="/events" className="btn-primary">Find other events</Link>
+        </EmptyState>
+      ) : hasEnded(event) ? (
         <EmptyState icon={<CalendarIcon className="h-7 w-7" />} title="This event has ended" text="Tickets are no longer on sale.">
           <Link href="/events" className="btn-primary">Find other events</Link>
         </EmptyState>
@@ -71,13 +84,27 @@ export default async function CheckoutPage({
         <EmptyState icon={<TicketIcon className="h-7 w-7" />} title="Sold out" text="Every ticket for this event has been taken.">
           <Link href="/events" className="btn-primary">Find other events</Link>
         </EmptyState>
+      ) : allowance === 0 ? (
+        <EmptyState
+          icon={<TicketIcon className="h-7 w-7" />}
+          title="You have the most tickets allowed"
+          text={`Each person can hold up to ${event.maxPerUser} ticket${event.maxPerUser === 1 ? "" : "s"} for this event. If a payment is still in progress, it may take up to 15 minutes to clear.`}
+        >
+          <Link href="/tickets" className="btn-primary">See my tickets</Link>
+        </EmptyState>
       ) : (
-        <CheckoutForm
-          ticketTypes={types}
-          initialTypeId={selected.id}
-          initialQty={Math.min(Math.max(1, Number(qty) || 1), Math.min(10, selected.left))}
-          email={user.email}
-        />
+        <>
+          {needsEmailVerification(user) && types.some((t) => t.priceKobo === 0) && (
+            <VerifyEmailNotice email={user.email} reason="Free tickets need a confirmed email, so one person can't claim them all." />
+          )}
+          <CheckoutForm
+            ticketTypes={types}
+            initialTypeId={selected.id}
+            initialQty={Math.min(Math.max(1, Number(qty) || 1), Math.min(10, selected.left, allowance))}
+            email={user.email}
+            allowance={allowance}
+          />
+        </>
       )}
     </div>
   );

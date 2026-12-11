@@ -1,29 +1,33 @@
 import Link from "next/link";
 import { LockIcon, TicketIcon } from "./icons";
-import { naira } from "@/lib/format";
+import { naira, ticketsLeft } from "@/lib/format";
 
-type Option = { id: string; name: string; priceKobo: number; quantity: number; sold: number };
+type Option = { id: string; name: string; priceKobo: number; quantity: number; sold: number; held: number };
 
 /** The ticket types for an event, each with price, availability and a Select button into checkout. */
 export default function TicketOptions({
   slug,
   ticketTypes,
   loggedIn,
+  maxPerUser,
 }: {
   slug: string;
   ticketTypes: Option[];
   loggedIn: boolean;
+  maxPerUser?: number;
 }) {
   return (
     <div className="card overflow-hidden">
       <div className="px-5 pb-3 pt-5">
         <h2 className="text-2xl font-medium">Tickets</h2>
-        <p className="text-sm text-muted">Choose a ticket type to continue.</p>
+        <p className="text-sm text-muted">
+          Choose a ticket type to continue.{maxPerUser && maxPerUser < 10 ? ` Up to ${maxPerUser} per person.` : ""}
+        </p>
       </div>
 
       <ul className="space-y-2.5 px-3 pb-3">
         {ticketTypes.map((t) => {
-          const left = Math.max(0, t.quantity - t.sold);
+          const left = ticketsLeft(t);
           const soldOut = left === 0;
           const checkout = `/events/${slug}/checkout?type=${t.id}`;
           const href = loggedIn ? checkout : `/login?next=${encodeURIComponent(checkout)}`;

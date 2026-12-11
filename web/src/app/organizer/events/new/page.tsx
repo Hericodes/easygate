@@ -2,6 +2,7 @@ import Link from "next/link";
 import { isAdmin } from "@/lib/auth";
 import { requireOrganizer } from "@/lib/organizer";
 import EventForm from "@/components/EventForm";
+import { CAMPUSES, DEFAULT_CAMPUS, isCampus } from "@/lib/campus";
 import { ChevronLeftIcon, ShieldCheckIcon } from "@/components/icons";
 
 export default async function NewEventPage() {
@@ -22,7 +23,11 @@ export default async function NewEventPage() {
           a notification when it&apos;s live.
         </p>
       )}
-      <EventForm autoApprove={autoApprove} />
+      <EventForm
+        autoApprove={autoApprove}
+        campuses={CAMPUSES.map((c) => ({ code: c.code, name: c.name }))}
+        defaultCampus={isCampus(user.campus) ? user.campus : DEFAULT_CAMPUS}
+      />
     </div>
   );
 }

@@ -6,7 +6,7 @@ export async function getUserTickets(userId: string) {
     where: { userId },
     include: {
       event: {
-        select: { title: true, slug: true, venue: true, campus: true, startsAt: true, category: true },
+        select: { title: true, slug: true, venue: true, campus: true, startsAt: true, endsAt: true, cancelledAt: true, category: true },
       },
       ticketType: { select: { name: true } },
     },

@@ -11,33 +11,76 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String? // null for accounts created with Google sign-in
-  googleId     String?  @unique
-  role         String   @default("STUDENT") // STUDENT | ORGANIZER | ADMIN | SUPER_ADMIN
-  campus       String?
-  phone        String?
-  avatarUrl    String? // profile photo, e.g. /api/images/<id>
-  createdAt    DateTime @default(now())
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  emailVerifiedAt DateTime? // set when they click the link we email them (Google accounts are verified)
+  passwordHash    String? // null for accounts created with Google sign-in
+  googleId        String?   @unique
+  role            String    @default("STUDENT") // STUDENT | ORGANIZER | ADMIN | SUPER_ADMIN
+  campus          String? // campus code from lib/campus.ts
+  phone           String?
+  avatarUrl       String? // profile photo, e.g. /api/images/<id>
+  bio             String? // shown on an organizer's public page
+  // Raised to sign the account out everywhere (password reset or change). Login tokens carry it.
+  sessionVersion  Int       @default(0)
+  createdAt       DateTime  @default(now())
 
-  events       Event[]                  @relation("OrganizerEvents")
-  orders       Order[]
-  tickets      Ticket[]
-  applications OrganizerApplication[]
-  images       Image[]
+  events          Event[]                @relation("OrganizerEvents")
+  orders          Order[]
+  tickets         Ticket[]
+  applications    OrganizerApplication[]
+  images          Image[]
+  authTokens      AuthToken[]
+  savedEvents     SavedEvent[]
+  following       Follow[]               @relation("Follower")
+  followers       Follow[]               @relation("Followed")
+  staffOf         EventStaff[]
+  payoutAccount   PayoutAccount?
+  payouts         Payout[]               @relation("PayoutOrganizer")
+  payoutsRecorded Payout[]               @relation("PayoutRecorder")
+  auditLogs       AuditLog[]
+  supportRequests SupportRequest[]
+  transfersSent   TicketTransfer[]       @relation("TransferFrom")
+  transfersGot    TicketTransfer[]       @relation("TransferTo")
 }
 
-// Uploaded pictures (event flyers and profile photos). They're resized in the browser
-// before upload and kept in the database, so no separate file storage is needed.
-// Served at /api/images/<id>.
+// One-time links we email: confirming an email address, or resetting a password.
+// Only a hash of the token is stored, so a database leak can't be used to take over accounts.
+model AuthToken {
+  id        String    @id @default(cuid())
+  kind      String // VERIFY_EMAIL | RESET_PASSWORD
+  tokenHash String    @unique
+  email     String // the address the link was sent to (an email change makes old links useless)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+// Fixed-window counters for login attempts, sign-ups and similar. Shared by every server.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+// Uploaded pictures (event flyers and profile photos). They're resized in the browser before upload.
+// Small sites keep the bytes here (data); with Vercel Blob set up, new pictures go there (blobUrl).
+// Either way they're served at /api/images/<id>, so links never change.
 model Image {
   id        String   @id @default(cuid())
   kind      String // FLYER | AVATAR
   mimeType  String // image/webp | image/jpeg | image/png
   size      Int // bytes
-  data      Bytes
+  data      Bytes?
+  blobUrl   String?
   createdAt DateTime @default(now())
 
   uploaderId String
@@ -66,33 +109,44 @@ model OrganizerApplication {
 }
 
 model Event {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  title       String
-  description String
-  category    String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
-  campus      String
-  venue       String
-  startsAt    DateTime
-  endsAt      DateTime?
-  imageUrl    String? // flyer: /api/images/<id> (older events may have an outside link)
-  published   Boolean  @default(true)
+  id           String    @id @default(cuid())
+  slug         String    @unique
+  title        String
+  description  String
+  category     String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
+  campus       String
+  venue        String
+  startsAt     DateTime
+  endsAt       DateTime?
+  imageUrl     String? // flyer: /api/images/<id> (older events may have an outside link)
+  published    Boolean   @default(true)
   // New events wait for an admin: PENDING | APPROVED | REJECTED. Only APPROVED events are public.
-  status      String    @default("PENDING")
-  reviewNote  String?
-  reviewedAt  DateTime?
-  createdAt   DateTime @default(now())
+  status       String    @default("PENDING")
+  reviewNote   String?
+  reviewedAt   DateTime?
+  // Most tickets one account can hold for this event, across all its ticket types.
+  maxPerUser   Int       @default(10)
+  // Set when the organizer changes the event after an admin approved it (admins can re-check it).
+  editedAt     DateTime?
+  // A cancelled event stays visible with a notice, sells nothing, and its orders are refunded.
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime  @default(now())
 
   organizerId String
   organizer   User   @relation("OrganizerEvents", fields: [organizerId], references: [id])
 
-  ticketTypes TicketType[]
-  orders      Order[]
-  tickets     Ticket[]
+  ticketTypes   TicketType[]
+  orders        Order[]
+  tickets       Ticket[]
+  staff         EventStaff[]
+  savedBy       SavedEvent[]
+  trackingLinks TrackingLink[]
 
   @@index([startsAt])
   @@index([campus])
   @@index([status])
+  @@index([organizerId])
 }
 
 model TicketType {
@@ -100,7 +154,9 @@ model TicketType {
   name      String // e.g. Regular, VIP
   priceKobo Int // 0 = free. Paystack amounts are in kobo (NGN x 100)
   quantity  Int
-  sold      Int    @default(0)
+  sold      Int    @default(0) // tickets issued (paid or free)
+  // Seats held for buyers who are paying right now (15 minutes each). Left = quantity - sold - held.
+  held      Int    @default(0)
 
   eventId String
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -110,13 +166,23 @@ model TicketType {
 }
 
 model Order {
-  id         String   @id @default(cuid())
-  reference  String   @unique // Paystack transaction reference
-  quantity   Int
-  amountKobo Int
-  status     String   @default("PENDING") // PENDING | PAID | FAILED
-  createdAt  DateTime @default(now())
-  paidAt     DateTime?
+  id                String    @id @default(cuid())
+  reference         String    @unique // Paystack transaction reference
+  quantity          Int
+  amountKobo        Int // what the buyer pays
+  feeKobo           Int       @default(0) // Look4Event's share; the organizer earns amountKobo - feeKobo
+  // PENDING (paying, seats held) | PAID | FAILED | EXPIRED (hold ran out) | REFUND_PENDING | REFUNDED
+  status            String    @default("PENDING")
+  expiresAt         DateTime? // when a PENDING order's seat hold ends
+  createdAt         DateTime  @default(now())
+  paidAt            DateTime?
+  // Paystack subaccount the money was split to (the organizer was paid directly), if any.
+  subaccountCode    String?
+  // Tracking link the buyer arrived through, for organizer analytics.
+  source            String?
+  refundReason      String?
+  refundRequestedAt DateTime?
+  refundedAt        DateTime?
 
   userId       String
   user         User       @relation(fields: [userId], references: [id])
@@ -126,12 +192,18 @@ model Order {
   ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
 
   tickets Ticket[]
+
+  @@index([eventId, status])
+  @@index([userId])
+  @@index([status, expiresAt])
 }
 
 model Ticket {
   id          String    @id @default(cuid())
-  code        String    @unique // encoded in the QR code
+  code        String    @unique // encoded in the QR code. A transfer issues a new code.
   checkedInAt DateTime?
+  // Refunded or cancelled tickets stay for the record but can't be used.
+  voidedAt    DateTime?
   createdAt   DateTime  @default(now())
 
   orderId      String
@@ -142,4 +214,144 @@ model Ticket {
   event        Event      @relation(fields: [eventId], references: [id])
   ticketTypeId String
   ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
+
+  transfers TicketTransfer[]
+
+  @@index([eventId])
+  @@index([userId])
+}
+
+// A ticket sent to a friend. The old code stops working at the gate.
+model TicketTransfer {
+  id        String   @id @default(cuid())
+  oldCode   String
+  createdAt DateTime @default(now())
+
+  ticketId   String
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  fromUserId String
+  fromUser   User   @relation("TransferFrom", fields: [fromUserId], references: [id])
+  toUserId   String
+  toUser     User   @relation("TransferTo", fields: [toUserId], references: [id])
+
+  @@index([ticketId])
+}
+
+// People an organizer lets scan tickets for one event, without access to the rest of the dashboard.
+model EventStaff {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([userId])
+}
+
+model SavedEvent {
+  createdAt DateTime @default(now())
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([userId, eventId])
+  @@index([eventId])
+}
+
+model Follow {
+  createdAt DateTime @default(now())
+
+  followerId  String
+  follower    User   @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  organizerId String
+  organizer   User   @relation("Followed", fields: [organizerId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, organizerId])
+  @@index([organizerId])
+}
+
+// Share links an organizer makes per channel (Instagram bio, WhatsApp group…) to see which brings buyers.
+model TrackingLink {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  label     String
+  clicks    Int      @default(0)
+  createdAt DateTime @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+}
+
+// Where an organizer's earnings are paid. With Paystack set up, it becomes a Paystack subaccount,
+// and each sale is split automatically.
+model PayoutAccount {
+  id             String   @id @default(cuid())
+  bankCode       String
+  bankName       String
+  accountNumber  String
+  accountName    String
+  subaccountCode String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Money Look4Event has sent an organizer outside Paystack's automatic split (e.g. a bank transfer).
+model Payout {
+  id         String   @id @default(cuid())
+  amountKobo Int
+  reference  String? // bank transfer reference
+  note       String?
+  createdAt  DateTime @default(now())
+
+  organizerId  String
+  organizer    User   @relation("PayoutOrganizer", fields: [organizerId], references: [id])
+  recordedById String
+  recordedBy   User   @relation("PayoutRecorder", fields: [recordedById], references: [id])
+
+  @@index([organizerId])
+}
+
+// Who did what in the admin area (and other actions that move money or change access).
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String // e.g. EVENT_APPROVED, ROLE_CHANGED, ORDER_REFUNDED
+  targetType String // EVENT | USER | ORDER | APPLICATION | PAYOUT | SUPPORT
+  targetId   String
+  summary    String // one readable line, e.g. "Approved Freshers' Night"
+  detail     Json?
+  createdAt  DateTime @default(now())
+
+  actorId String?
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+}
+
+// Messages sent through the Help page.
+model SupportRequest {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  topic     String // PAYMENT | REFUND | TICKET | ORGANIZER | OTHER
+  reference String? // order reference, if it's about a payment
+  message   String
+  status    String    @default("OPEN") // OPEN | CLOSED
+  createdAt DateTime  @default(now())
+  closedAt  DateTime?
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
 }

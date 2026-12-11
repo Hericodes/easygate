@@ -13,6 +13,7 @@ export default async function NextTicket() {
     where: {
       userId: user.id,
       checkedInAt: null,
+      voidedAt: null,
       event: { startsAt: { gte: new Date(Date.now() - 6 * 3600e3) } },
     },
     orderBy: { event: { startsAt: "asc" } },

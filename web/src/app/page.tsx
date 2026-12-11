@@ -7,11 +7,16 @@ import { ArrowRightIcon, CalendarIcon } from "@/components/icons";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { listUpcomingEvents } from "@/lib/events";
 import { currentSeason } from "@/lib/season";
+import { campusInfo } from "@/lib/campus";
+import { currentCampus } from "@/lib/campus-server";
+import CampusPicker from "@/components/CampusPicker";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const [user, events] = await Promise.all([getCurrentUser(), listUpcomingEvents({})]);
+  const user = await getCurrentUser();
+  const campus = await currentCampus(user);
+  const { events } = await listUpcomingEvents({ campus }, { take: 9 });
   const organizer = isOrganizer(user);
   const season = currentSeason();
   // The hero shows the next event that has a flyer (or simply the next event).
@@ -25,11 +30,12 @@ export default async function Home() {
       <section aria-labelledby="upcoming-heading">
         <div className="mb-6 flex items-end justify-between gap-3 border-b border-line pb-4">
           <div>
-            <p className="eyebrow">{season ? `${season.label} on campus` : "On campus"}</p>
+            <p className="eyebrow">{season ? `${season.label} at ${campusInfo(campus).short}` : `On campus · ${campusInfo(campus).short}`}</p>
             <h2 id="upcoming-heading" className="mt-1 text-3xl font-medium sm:text-4xl">
               Upcoming events
             </h2>
           </div>
+          <CampusPicker current={campus} next="/" />
           {events.length > 0 && (
             <Link href="/events" className="inline-flex items-center gap-1 py-1 text-sm font-semibold text-ink hover:text-brand-600">
               See all <ArrowRightIcon className="h-4 w-4" strokeWidth={2.2} />
@@ -45,7 +51,7 @@ export default async function Home() {
               <EmptyState
                 icon={<CalendarIcon className="h-6 w-6" />}
                 title="No upcoming events yet"
-                text="New events at OOU show up here as soon as organizers publish them. Check back soon."
+                text={`New events at ${campusInfo(campus).short} show up here as soon as organizers publish them. Check back soon.`}
               >
                 {organizer ? (
                   <Link href="/organizer/events/new" className="btn-primary">

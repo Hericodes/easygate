@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { fulfillOrder } from "@/lib/tickets";
+import { releaseOrder } from "@/lib/tickets";
+import { confirmPayment } from "@/lib/payments";
 import { verifyTransaction } from "@/lib/paystack";
 
 /** Paystack redirects the buyer here after checkout (?reference=...). */
@@ -17,11 +18,14 @@ export async function GET(req: Request) {
 
     const tx = await verifyTransaction(reference);
     if (tx.status !== "success") {
-      await prisma.order.update({ where: { id: order.id }, data: { status: "FAILED" } });
+      // Not paid (failed or abandoned): free the held seats. If Paystack later reports a success,
+      // the webhook still issues the tickets (or refunds if the seats are gone).
+      await releaseOrder(reference);
       return back("/tickets?error=payment-failed");
     }
-    const ok = await fulfillOrder(reference, tx.amount);
-    return back(ok ? `/tickets?ref=${reference}` : "/tickets?error=sold-out");
+    const result = await confirmPayment(reference, tx.amount);
+    if (result.ok) return back(`/tickets?ref=${reference}`);
+    return back(`/tickets?error=${result.reason === "cancelled" ? "event-cancelled" : "sold-out"}`);
   } catch (err) {
     console.error(err);
     return back("/tickets?error=verify-failed");

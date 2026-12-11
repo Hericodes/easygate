@@ -1,0 +1,75 @@
+// One import per weight, so only the fonts the app uses are bundled.
+import { Fraunces_500Medium } from "@expo-google-fonts/fraunces/500Medium";
+import { Fraunces_700Bold } from "@expo-google-fonts/fraunces/700Bold";
+import { Geist_400Regular } from "@expo-google-fonts/geist/400Regular";
+import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
+import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
+import { Geist_700Bold } from "@expo-google-fonts/geist/700Bold";
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { AuthProvider, useAuth } from "../context/auth";
+import { colors, fonts } from "../theme";
+
+void SplashScreen.preventAutoHideAsync();
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Fraunces_500Medium,
+    Fraunces_700Bold,
+    Geist_400Regular,
+    Geist_500Medium,
+    Geist_600SemiBold,
+    Geist_700Bold,
+  });
+
+  return (
+    <AuthProvider>
+      <StatusBar style="dark" />
+      {fontsLoaded || fontError ? <RootStack /> : null}
+    </AuthProvider>
+  );
+}
+
+function RootStack() {
+  const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (!loading) void SplashScreen.hideAsync();
+  }, [loading]);
+
+  if (loading) return null;
+  const signedIn = Boolean(user);
+
+  return (
+    <Stack
+      screenOptions={{
+        headerTransparent: false,
+        headerStyle: { backgroundColor: colors.page },
+        headerShadowVisible: false,
+        headerTintColor: colors.ink,
+        headerTitleStyle: { fontFamily: fonts.display, fontSize: 18 },
+        headerBackTitleStyle: { fontFamily: fonts.body },
+        contentStyle: { backgroundColor: colors.page },
+      }}
+    >
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="signup" options={{ title: "Create an account" }} />
+        <Stack.Screen name="forgot-password" options={{ title: "Reset your password" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="event/[slug]" options={{ title: "" }} />
+        <Stack.Screen name="payment/[reference]" options={{ title: "Payment", gestureEnabled: false }} />
+        <Stack.Screen name="ticket/[code]" options={{ title: "Your ticket" }} />
+        <Stack.Screen name="orders" options={{ title: "Order history" }} />
+        <Stack.Screen name="edit-profile" options={{ title: "Edit profile" }} />
+        <Stack.Screen name="change-password" options={{ title: "Change password" }} />
+        <Stack.Screen name="scanner/[eventId]" options={{ title: "Scan tickets" }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}

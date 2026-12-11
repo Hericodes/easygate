@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { prisma } from "@/lib/db";
-import { imageIdFromUrl } from "@/lib/images";
+import { imageIdFromUrl, readImageBytes } from "@/lib/images";
 import { categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
 
 export const runtime = "nodejs";
@@ -53,8 +53,7 @@ async function loadFlyer(url: string | null): Promise<Buffer | null> {
   try {
     const id = imageIdFromUrl(url);
     if (id) {
-      const image = await prisma.image.findUnique({ where: { id }, select: { data: true } });
-      return image ? Buffer.from(image.data) : null;
+      return await readImageBytes(id);
     }
     if (!url.startsWith("https://")) return null;
     const res = await fetch(url, { signal: AbortSignal.timeout(4000) });

@@ -3,12 +3,12 @@
 Students at **OOU (Olabisi Onabanjo University)** discover campus events (parties, concerts, programs) and get their tickets in seconds.
 Verified organizers create events, sell tickets through Paystack, and scan guests in at the door.
 
-The campus is set in `web/src/lib/campus.ts`, so adding schools later is a small change.
+Campuses are listed in `web/src/lib/campus.ts`. Adding a school is one line there; campus pickers appear once there's more than one.
 
 ```
 Look4Event/
-├── web/      Next.js website + REST API (used by the web app and the future mobile app)
-└── mobile/   (next) Expo React Native app using the same API
+├── web/      Next.js website + REST API (used by the website and the mobile app)
+└── mobile/   Expo React Native app using the same API
 ```
 
 ## Run it locally
@@ -23,6 +23,7 @@ cp .env.example .env     # then paste your dev database URLs into .env
 npm run db:deploy        # creates the tables
 npm run db:seed          # demo accounts + sample events (dev database only!)
 npm run dev              # http://localhost:3000
+npm test                 # tests, on a throwaway in-memory Postgres (never your .env database)
 ```
 
 Never run `db:seed` against the production database: it creates demo accounts with a known password.
@@ -41,14 +42,18 @@ Demo accounts (password `password123`):
 | Role | Can |
 | --- | --- |
 | Student | Browse events, buy tickets |
-| Organizer | Create events (after an admin approves their application), sell tickets, scan guests in |
-| Admin | Everything organizers can, plus the admin area: review events and organizer applications, change Student ↔ Organizer, look up orders |
+| Door staff | Any account an organizer adds to an event: can scan guests in for that event only |
+| Organizer | Create, edit and cancel events (after an admin approves their application), sell tickets, scan guests in, add door staff, get paid |
+| Admin | Everything organizers can, plus the admin area: review events and organizer applications, change Student ↔ Organizer, look up and refund orders, record payouts, answer help requests, read the activity log |
 | Super admin | Everything admins can, plus add and remove admins |
 
 - Everyone signs up as a student. To sell tickets, a student applies at **/organizers/apply**; admins approve at **/admin/applications**.
 - **Every new event waits for review.** Organizers' events stay hidden until an admin approves them at **/admin/events**
   (admins' own events go live straight away). Admins can also reject an event, or take a live one down, with a reason the organizer sees.
-- The admin area is at **/admin**: Overview, Events, Organizers, Users and Orders.
+- Organizers can edit an event after it's approved. Admins see edited events under **Events → Edited** and can confirm or take them down.
+  Changing the date, time or venue emails every ticket holder. Prices are locked once someone has bought.
+- The admin area is at **/admin**: Overview, Events, Organizers, Users, Orders, Payouts, Help requests and Activity
+  (a log of every approval, rejection, refund, role change and payout, with who did it).
 - Admins are added by the super admin under **Admin → Users**. To create the first (super) admin, sign up, then run
   `npm run make-admin -- their@email.com --super` with `DATABASE_URL` in `.env` pointing at the database you want to change.
 
@@ -66,12 +71,24 @@ Demo accounts (password `password123`):
    | `PAYSTACK_SECRET_KEY` | `sk_test_…` to test payments, `sk_live_…` for real money |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Same as local (optional) |
    | `APP_URL` | Optional, e.g. `https://look4event.vercel.app` |
+   | `CRON_SECRET` | A long random string. Protects the daily job (see below) |
+   | `RESEND_API_KEY`, `EMAIL_FROM` | Email (strongly recommended; see [Email](#email)) |
+   | `SUPPORT_EMAIL`, `SUPPORT_WHATSAPP`, `LEGAL_NAME` | Shown on the Help and legal pages |
+   | `PLATFORM_FEE_PERCENT` | Your cut of each paid ticket, e.g. `5`. Default `0` |
+   | `BLOB_READ_WRITE_TOKEN` | Added for you when you create a Vercel Blob store (optional) |
+   | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Error reports (optional) |
+
+   `web/.env.example` explains each one.
 
 4. Deploy. Every deploy runs `npm run vercel-build`, which applies database migrations, then builds.
 5. After the first deploy:
    - Add `https://YOUR-DOMAIN/api/auth/google/callback` to the Google OAuth client's redirect URIs.
-   - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook`.
+   - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook`. It handles `charge.success`,
+     `refund.processed` and `refund.failed`.
    - Sign up on the live site, then make yourself admin (see above, using the production database URL).
+
+A daily job (`/api/cron/daily`, 08:00 UTC, set in `web/vercel.json`) releases expired seat holds, retries refunds
+Paystack didn't accept, clears old rate-limit rows and emails "your event is tomorrow" reminders.
 
 Every push to `main` deploys automatically. Servers run in Cleveland, US (`web/vercel.json`), next to the Neon database;
 keep the database and the servers in the same region.
@@ -98,14 +115,45 @@ Google-only accounts can add a password later on the Account page.
 
 Tickets are issued only after the payment is verified with Paystack, either on the redirect back
 (`/api/payments/verify`) or by the webhook. Issuing is idempotent, so both can fire safely.
-If tickets sell out while someone is paying, the order is marked FAILED and needs a refund from the Paystack dashboard.
+
+- **Seat holds:** starting checkout holds the seats for 15 minutes, so two people can never pay for the last seat.
+  If a payment arrives after its hold ran out and the seats are gone, it's refunded automatically.
+- **Limits:** each event has a per-account ticket limit (default 10, set by the organizer). Free tickets need a confirmed email
+  (once email is set up), so one person can't grab them all with throwaway accounts.
+- **Refunds** go through the Paystack API: admins refund from **Admin → Orders**, and cancelling an event refunds every paid order.
+  Orders show "Refund on its way" until Paystack's `refund.processed` webhook arrives.
+- **Payouts:** organizers add a bank account at **/organizer/payouts** (the account name is checked with the bank).
+  With Paystack on, that creates a Paystack subaccount and each sale is split automatically: the organizer gets the ticket
+  price minus `PLATFORM_FEE_PERCENT`. Otherwise **Admin → Payouts** shows what each organizer is owed; pay them by
+  transfer and record it there (they get an email).
+
+## Email
+
+Set `RESEND_API_KEY` (from [resend.com](https://resend.com)) and `EMAIL_FROM` on a domain you've verified there.
+Emails sent: confirm your email, password reset, receipts with ticket links, ticket transfers, door-staff invitations,
+event changes and cancellations, refunds, application and event review results, new events from organizers you follow,
+help-request copies to `SUPPORT_EMAIL`, payout notices and day-before reminders.
+
+Without a key, emails are printed in the server log, and email confirmation isn't required (there'd be no way to confirm).
 
 ## Features
 
-- **Discovery:** search and filter upcoming OOU events by type.
+- **Discovery:** search and filter upcoming events by type and campus, 24 at a time with "Load more".
+- **Saved events and following:** students save events (**/saved**) and follow organizers (public page at **/organizers/:id**);
+  followers are emailed when an organizer's new event goes live.
 - **Tickets:** multiple ticket types (Regular, VIP, free), up to 10 per order, each with a unique QR code (`L4E-XXXXXXXXXX`).
+- **Send a ticket to a friend:** the ticket gets a new code and the old one stops working, so screenshots can't be reused.
 - **Check-in:** camera QR scanner plus manual code entry. Each ticket can be used only once, even with several scanners at the door.
-- **Organizer dashboard:** sales, revenue, check-in counts and attendee list per event.
+  **Works offline:** the scanner downloads the guest list (codes are hashed), checks tickets without signal, and uploads
+  the scans when it's back online. Organizers can add **door staff** by email, who see only the scanner for that event.
+- **Organizer dashboard:** sales, revenue, earnings, a daily sales chart, check-in counts and attendee list per event.
+  **Tracking links** (`/go/<code>`) show which shared link (Instagram bio, WhatsApp status…) brought clicks and sales.
+- **Accounts:** forgot password, email confirmation, sign-out everywhere on password change, and limits on login and
+  sign-up attempts.
+- **Help and policies:** **/help** (FAQ and contact form), **/terms**, **/privacy**, **/refunds**.
+  ⚠️ The policy pages are plain-language drafts written to match how the site works. Have a lawyer review them before launch.
+- **Errors:** friendly error pages; with Sentry set up, crashes are reported (no passwords, cookies or personal details).
+- **Search engines:** `/sitemap.xml` and `/robots.txt` are generated from the live events.
 - **Organizer applications:** students apply and admins approve or reject them.
 - **Ticket history** (`/tickets/history`): every order (paid, failed, not completed) with amount, date and payment reference, plus total spent, tickets bought and events attended.
 - **Profile** (`/account`): profile photo, ticket stats, your next event, name/email/phone, sign-in methods and password, log out.
@@ -115,13 +163,15 @@ If tickets sell out while someone is paying, the order is marked FAILED and need
 ## Pictures (flyers and profile photos)
 
 Pictures are shrunk in the browser before upload (flyers to 1600 px, profile photos to a 512 px square, as WebP),
-so each is usually under 400 KB. They're stored in the database (`Image` table) and served at `/api/images/:id` with a one-year cache,
+so each is usually under 400 KB. Without Vercel Blob they're stored in the database (`Image` table); they're always served at `/api/images/:id` with a one-year cache,
 so Vercel's CDN serves repeat views without touching the database. Only JPEG, PNG and WebP are accepted (checked from the file
 itself), up to 3 MB, and at most 40 uploads per account per hour. Flyers that were uploaded but never used on an event are
 deleted after a day; a replaced profile photo is deleted straight away.
 
-Neon's free plan has 0.5 GB of storage, roughly 1,500 or more flyers. If you outgrow it, move pictures to
-Vercel Blob or Cloudinary; only `src/lib/images.ts` and `/api/images/:id` need to change.
+**Vercel Blob:** create a Blob store in Vercel (Storage → Blob) and connect it to the project; that adds
+`BLOB_READ_WRITE_TOKEN`. New pictures then go to Blob, and `/api/images/:id` redirects there, so old links keep working.
+Move existing pictures out of the database with `node scripts/move-images-to-blob.mjs` (run from `web/`, with
+`DATABASE_URL` and `BLOB_READ_WRITE_TOKEN` set; it's safe to run again).
 
 ## API (for the mobile app)
 
@@ -129,27 +179,59 @@ Login and signup return a `token`. Send it as `Authorization: Bearer <token>`. T
 
 | Method | Path                         | Who       | Purpose                                              |
 | ------ | ---------------------------- | --------- | ---------------------------------------------------- |
-| POST   | /api/auth/signup             | anyone    | `{name,email,password}` → `{token,user}`             |
+| POST   | /api/auth/signup             | anyone    | `{name,email,password,campus?}` → `{token,user}`     |
 | POST   | /api/auth/login              | anyone    | `{email,password}` → `{token,user}`                  |
 | GET    | /api/auth/me                 | anyone    | current user or null                                 |
-| GET    | /api/events                  | anyone    | `?q=&category=`                                      |
+| POST   | /api/auth/forgot-password    | anyone    | `{email}` → emails a reset link                      |
+| POST   | /api/auth/reset-password     | anyone    | `{token,password}` → signs out other devices         |
+| POST   | /api/auth/verify-email       | logged in | sends a new confirmation link                        |
+| GET    | /api/events                  | anyone    | `?q=&category=&campus=&cursor=` → `{events,nextCursor}` |
 | GET    | /api/events/:slug            | anyone    | event + ticket types                                 |
 | POST   | /api/events                  | organizer | create event with `ticketTypes[]` and optional `imageUrl` (from /api/uploads) |
 | POST   | /api/uploads                 | organizer | multipart `file` (flyer) → `{url}`                   |
 | GET    | /api/images/:id              | anyone    | an uploaded picture                                  |
 | POST   | /api/account/avatar          | logged in | multipart `file` → `{avatarUrl}`; DELETE removes it  |
-| POST   | /api/orders                  | logged in | `{ticketTypeId,quantity}` → `{redirectUrl}`          |
+| POST   | /api/orders                  | logged in | `{ticketTypeId,quantity,ref?}` → `{redirectUrl,reference}` (holds seats 15 min) |
+| GET    | /api/orders/:reference       | logged in | one order's status and ticket codes                  |
 | GET    | /api/orders                  | logged in | my order history + summary totals                    |
 | GET    | /api/tickets                 | logged in | my tickets with QR data URLs                         |
-| PATCH  | /api/account                 | logged in | `{name,email,phone?}`                                |
+| POST   | /api/tickets/:code/transfer  | logged in | `{email}`: send a ticket to a friend                 |
+| POST / DELETE | /api/events/:slug/save | logged in | save / unsave; GET /api/saved lists them             |
+| POST / DELETE | /api/organizers/:id/follow | logged in | follow / unfollow                                |
+| PATCH  | /api/account                 | logged in | `{name,email,phone?,campus?,bio?}`                   |
 | POST   | /api/account/password        | logged in | `{currentPassword,newPassword}`                      |
-| POST   | /api/checkin                 | organizer | `{eventId,code}` → VALID / ALREADY_USED / …          |
+| POST   | /api/checkin                 | organizer, door staff | `{eventId,code}` → VALID / ALREADY_USED / WRONG_EVENT / VOID / NOT_FOUND |
+| GET    | /api/organizer/events/:id/guests | organizer, door staff | offline guest list (hashed codes)          |
+| POST   | /api/checkin/sync            | organizer, door staff | `{eventId,scans:[{code,at}]}`: upload offline scans |
+| GET    | /api/scan/events             | logged in | events I can scan for (my own + door duty)           |
+| GET / PATCH | /api/organizer/events/:id | organizer | edit an event                                       |
+| POST   | /api/organizer/events/:id/cancel | organizer | `{reason}`: cancel and refund everyone           |
+| GET / POST / DELETE | /api/organizer/events/:id/staff | organizer | door staff: `{email}`; DELETE `?userId=` |
+| GET / POST / DELETE | /api/organizer/events/:id/links | organizer | tracking links: `{label}`; DELETE `?linkId=` |
+| GET / PUT | /api/organizer/payout-account | organizer | `{bankCode,accountNumber,lookupOnly?}`; banks from GET /api/banks |
+| POST   | /api/support                 | anyone    | `{name,email,topic,reference?,message}`             |
 | GET    | /api/organizer-applications  | logged in | my latest application                                |
 | POST   | /api/organizer-applications  | logged in | `{orgName,phone,eventTypes,socialHandle?,message?}`  |
 | POST   | /api/admin/applications/:id  | admin     | `{action: "APPROVE" or "REJECT", note?}`             |
+| POST   | /api/admin/orders/:id/refund | admin     | `{reason}`                                           |
+| GET / POST | /api/admin/payouts       | admin     | balances; record `{organizerId,amountNaira,reference?,note?}` |
+
+Too many attempts get `429` with a `Retry-After` header (login, sign-up, password reset, orders, transfers, help form).
 
 ## Not built yet
 
-- Emailing tickets to buyers, and notifying applicants when they're approved
-- Editing or cancelling events after publishing; organizer payouts (Paystack subaccounts)
-- The mobile app
+- WhatsApp ticket delivery
+- Promo and discount codes
+
+## Mobile app
+
+The Expo (React Native) app is in `mobile/` and uses the API above. Quick start:
+
+```bash
+cd mobile
+npm install
+cp .env.example .env     # set EXPO_PUBLIC_API_URL; on a phone use your computer's LAN IP, not localhost
+npx expo start           # scan the QR code with Expo Go
+```
+
+See `mobile/README.md` for what it includes and what's not built yet.

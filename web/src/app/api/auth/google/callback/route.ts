@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
-import { createToken, setSessionCookie } from "@/lib/auth";
+import { startSession } from "@/lib/auth";
 import { OAUTH_COOKIE, exchangeCode, googleEnabled } from "@/lib/google";
-import { CAMPUS } from "@/lib/campus";
+import { DEFAULT_CAMPUS } from "@/lib/campus";
 
 /** Google redirects here with ?code&state after the user picks an account. */
 export async function GET(req: Request) {
@@ -33,20 +33,33 @@ export async function GET(req: Request) {
     let user = await prisma.user.findUnique({ where: { googleId: profile.sub } });
     if (!user) {
       const byEmail = await prisma.user.findUnique({ where: { email: profile.email } });
+      // Google has confirmed the address, so the account's email counts as confirmed.
       user = byEmail
-        ? await prisma.user.update({ where: { id: byEmail.id }, data: { googleId: profile.sub } })
+        ? await prisma.user.update({
+            where: { id: byEmail.id },
+            data: {
+              googleId: profile.sub,
+              emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
+              // A password set on an address nobody ever confirmed may belong to someone else:
+              // drop it and sign out other devices. The owner can set a new one on their profile.
+              ...(!byEmail.emailVerifiedAt && byEmail.passwordHash
+                ? { passwordHash: null, sessionVersion: { increment: 1 } }
+                : {}),
+            },
+          })
         : await prisma.user.create({
             data: {
               name: profile.name,
               email: profile.email,
+              emailVerifiedAt: new Date(),
               googleId: profile.sub,
-              campus: CAMPUS,
+              campus: DEFAULT_CAMPUS,
               role: "STUDENT",
             },
           });
     }
 
-    await setSessionCookie(await createToken(user.id));
+    await startSession(user);
     return NextResponse.redirect(new URL(saved.next || "/", url.origin));
   } catch (err) {
     console.error("Google sign-in failed", err);

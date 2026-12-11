@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isAdmin, isSuperAdmin } from "@/lib/auth";
+import { getCurrentUser, isAdmin, isSuperAdmin, ROLE_LABEL } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
+import { audit } from "@/lib/audit";
 
 const schema = z.object({ role: z.enum(["STUDENT", "ORGANIZER", "ADMIN"]) });
 
@@ -19,7 +20,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     const { role } = schema.parse(await req.json());
 
-    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, name: true, email: true } });
     if (!target) return jsonError("Account not found", 404);
     if (target.id === actor.id) return jsonError("You can't change your own role", 400);
     if (target.role === "SUPER_ADMIN") return jsonError("The super admin's role can't be changed", 403);
@@ -28,6 +29,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
 
     const user = await prisma.user.update({ where: { id }, data: { role }, select: { id: true, role: true } });
+    if (target.role !== role) {
+      await audit({
+        actorId: actor.id,
+        action: "ROLE_CHANGED",
+        targetType: "USER",
+        targetId: id,
+        summary: `Changed ${target.name} (${target.email}) from ${ROLE_LABEL[target.role] ?? target.role} to ${ROLE_LABEL[role]}`,
+        detail: { from: target.role, to: role },
+      });
+    }
     return NextResponse.json({ user });
   } catch (err) {
     return handleError(err);

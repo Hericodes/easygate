@@ -8,9 +8,11 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdmin();
-  const [pendingEvents, pendingApplications] = await Promise.all([
+  const [pendingEvents, pendingApplications, openHelp, refundsToRetry] = await Promise.all([
     prisma.event.count({ where: { status: "PENDING" } }),
     prisma.organizerApplication.count({ where: { status: "PENDING" } }),
+    prisma.supportRequest.count({ where: { status: "OPEN" } }),
+    prisma.order.count({ where: { status: "REFUND_PENDING", refundRequestedAt: null } }),
   ]);
 
   return (
@@ -26,7 +28,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </p>
         </div>
       </div>
-      <AdminNav pendingEvents={pendingEvents} pendingApplications={pendingApplications} />
+      <AdminNav
+        pendingEvents={pendingEvents}
+        pendingApplications={pendingApplications}
+        openHelp={openHelp}
+        refundsToRetry={refundsToRetry}
+      />
       {children}
     </div>
   );

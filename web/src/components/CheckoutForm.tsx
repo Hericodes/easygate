@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckIcon, LockIcon, MinusIcon, PlusIcon, QrIcon, SmartphoneIcon, TicketIcon } from "./icons";
+import { CheckIcon, ClockIcon, LockIcon, MinusIcon, PlusIcon, QrIcon, SmartphoneIcon, TicketIcon } from "./icons";
 import { money, naira } from "@/lib/format";
 
 type TT = { id: string; name: string; priceKobo: number; left: number };
@@ -12,11 +12,14 @@ export default function CheckoutForm({
   initialTypeId,
   initialQty,
   email,
+  allowance = 10,
 }: {
   ticketTypes: TT[];
   initialTypeId: string;
   initialQty: number;
   email: string;
+  /** How many more tickets this person may get for the event. */
+  allowance?: number;
 }) {
   const [typeId, setTypeId] = useState(initialTypeId);
   const [qty, setQty] = useState(initialQty);
@@ -24,7 +27,7 @@ export default function CheckoutForm({
   const [loading, setLoading] = useState(false);
 
   const tt = ticketTypes.find((t) => t.id === typeId) ?? ticketTypes[0];
-  const maxQty = Math.max(1, Math.min(10, tt.left));
+  const maxQty = Math.max(1, Math.min(10, tt.left, allowance));
   const subtotal = tt.priceKobo * qty;
   const free = subtotal === 0;
 
@@ -94,7 +97,9 @@ export default function CheckoutForm({
         <section className="card flex items-center justify-between gap-4 p-5 sm:p-6">
           <div>
             <h2 className="text-lg font-extrabold">Quantity</h2>
-            <p className="text-xs text-muted">Up to {maxQty} per order</p>
+            <p className="text-xs text-muted">
+              Up to {maxQty} {allowance < 10 && allowance <= tt.left ? "more for you" : "per order"}
+            </p>
           </div>
           <div className="flex items-center gap-1.5 rounded-full bg-page p-1.5 ring-1 ring-line">
             <button
@@ -177,6 +182,11 @@ export default function CheckoutForm({
             <li className="flex items-center gap-2.5">
               <QrIcon className="h-4 w-4 shrink-0 text-brand-600" /> Your QR ticket appears in My Tickets right after
             </li>
+            {!free && (
+              <li className="flex items-center gap-2.5">
+                <ClockIcon className="h-4 w-4 shrink-0 text-brand-600" /> We hold your tickets for 15 minutes while you pay
+              </li>
+            )}
           </ul>
         </div>
       </aside>

@@ -12,8 +12,11 @@ export const dynamic = "force-dynamic";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   PAID: { label: "Paid", cls: "bg-emerald-50 text-emerald-700" },
-  PENDING: { label: "Not completed", cls: "bg-sand text-muted" },
+  PENDING: { label: "Paying now", cls: "bg-amber-50 text-amber-700" },
+  EXPIRED: { label: "Not completed", cls: "bg-sand text-muted" },
   FAILED: { label: "Failed", cls: "bg-red-50 text-red-700" },
+  REFUND_PENDING: { label: "Refund on its way", cls: "bg-amber-50 text-amber-700" },
+  REFUNDED: { label: "Refunded", cls: "bg-sky-50 text-sky-700" },
 };
 
 export default async function HistoryPage() {
@@ -65,6 +68,14 @@ export default async function HistoryPage() {
                   <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${s.cls}`}>
                     {s.label}
                   </span>
+                  {o.refundReason && (o.status === "REFUNDED" || o.status === "REFUND_PENDING") && (
+                    <p className="mt-1 max-w-[16rem] text-xs text-muted">{o.refundReason}</p>
+                  )}
+                  {o.status === "PENDING" && (
+                    <a href={`/api/payments/verify?reference=${encodeURIComponent(o.reference)}`} className="mt-1 block text-xs font-semibold text-brand-600 hover:underline">
+                      Check payment
+                    </a>
+                  )}
                   {o.status === "PAID" && (
                     <p className="mt-1 text-xs text-muted">
                       {used > 0 ? `${used}/${o.tickets.length} used` : "Not used yet"}
@@ -77,7 +88,11 @@ export default async function HistoryPage() {
         </div>
       )}
       <p className="text-sm text-muted">
-        Charged but don&apos;t see your ticket? Keep your payment reference and contact the event organizer.
+        Charged but don&apos;t see your ticket, or need a refund?{" "}
+        <Link href="/help" className="font-semibold text-brand-600 hover:underline">
+          Contact Look4Event support
+        </Link>{" "}
+        with your payment reference.
       </p>
     </div>
   );

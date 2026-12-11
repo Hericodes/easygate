@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies, headers } from "next/headers";
 import { prisma } from "./db";
+import { emailEnabled } from "./email";
 
 const COOKIE = "eg_session";
 const secret = () => {
@@ -20,10 +21,12 @@ export type SessionUser = {
   role: string;
   campus: string | null;
   avatarUrl: string | null;
+  emailVerifiedAt: Date | null;
 };
 
-export async function createToken(userId: string) {
-  return new SignJWT({ sub: userId })
+/** A login token. `sv` is the account's sessionVersion: raising it signs out every device. */
+export async function createToken(userId: string, sessionVersion = 0) {
+  return new SignJWT({ sub: userId, sv: sessionVersion })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
@@ -40,6 +43,13 @@ export async function setSessionCookie(token: string) {
   });
 }
 
+/** Signs this browser in: creates a token for the account's current session version and sets the cookie. */
+export async function startSession(user: { id: string; sessionVersion: number }) {
+  const token = await createToken(user.id, user.sessionVersion);
+  await setSessionCookie(token);
+  return token;
+}
+
 export async function clearSessionCookie() {
   (await cookies()).delete(COOKIE);
 }
@@ -54,13 +64,35 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
   try {
     const { payload } = await jwtVerify(token, secret());
     if (!payload.sub) return null;
-    return await prisma.user.findUnique({
+    const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, name: true, email: true, role: true, campus: true, avatarUrl: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        campus: true,
+        avatarUrl: true,
+        emailVerifiedAt: true,
+        sessionVersion: true,
+      },
     });
+    // Tokens from before a password reset (older version) no longer work. Tokens made before
+    // versions existed have no `sv` and count as version 0.
+    if (!user || user.sessionVersion !== (Number(payload.sv) || 0)) return null;
+    const { sessionVersion: _sv, ...session } = user;
+    return session;
   } catch {
     return null;
   }
+}
+
+/**
+ * True when the account still has to confirm its email before free tickets and transfers.
+ * Only enforced once email sending is set up, otherwise nobody could ever confirm.
+ */
+export function needsEmailVerification(user: { emailVerifiedAt: Date | null }) {
+  return emailEnabled() && !user.emailVerifiedAt;
 }
 
 /**

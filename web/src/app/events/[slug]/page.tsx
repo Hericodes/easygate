@@ -12,6 +12,9 @@ import EventCover from "@/components/EventCover";
 import FlyerViewer from "@/components/FlyerViewer";
 import MobileBuyBar from "@/components/MobileBuyBar";
 import ShareButton from "@/components/ShareButton";
+import SaveButton from "@/components/SaveButton";
+import FollowButton from "@/components/FollowButton";
+import { campusInfo } from "@/lib/campus";
 import TicketOptions from "@/components/TicketOptions";
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
@@ -21,7 +24,10 @@ export const dynamic = "force-dynamic";
 const getEvent = cache((slug: string) =>
   prisma.event.findUnique({
     where: { slug },
-    include: { ticketTypes: { orderBy: { priceKobo: "asc" } }, organizer: { select: { name: true, avatarUrl: true } } },
+    include: {
+      ticketTypes: { orderBy: { priceKobo: "asc" } },
+      organizer: { select: { id: true, name: true, avatarUrl: true, _count: { select: { followers: true } } } },
+    },
   }),
 );
 
@@ -64,6 +70,16 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const canPreview = Boolean(user && (event.organizerId === user.id || isAdmin(user)));
   if (!approved && !canPreview) notFound();
 
+  const [saved, following] = user
+    ? await Promise.all([
+        prisma.savedEvent.findUnique({ where: { userId_eventId: { userId: user.id, eventId: event.id } }, select: { eventId: true } }),
+        prisma.follow.findUnique({
+          where: { followerId_organizerId: { followerId: user.id, organizerId: event.organizerId } },
+          select: { organizerId: true },
+        }),
+      ])
+    : [null, null];
+  const cancelled = Boolean(event.cancelledAt);
   const cat = categoryMeta(event.category);
   const start = dateParts(event.startsAt);
   const end = event.endsAt ? dateParts(event.endsAt) : null;
@@ -84,11 +100,24 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </div>
       )}
 
+      {cancelled && (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>
+            <span className="font-semibold">This event has been cancelled. </span>
+            {event.cancelReason ? `${event.cancelReason}. ` : ""}Everyone who paid is being refunded in full; tickets no longer work.
+          </p>
+        </div>
+      )}
+
       <div className="mb-5 flex items-center justify-between">
         <Link href="/events" className="inline-flex items-center gap-1 py-2 text-sm font-medium text-muted hover:text-ink">
           <ChevronLeftIcon className="h-4 w-4" strokeWidth={2.2} /> All events
         </Link>
-        <ShareButton title={event.title} />
+        <div className="flex items-center gap-2">
+          {approved && !cancelled && <SaveButton slug={event.slug} initial={Boolean(saved)} loggedIn={Boolean(user)} />}
+          <ShareButton title={event.title} />
+        </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-14">
@@ -112,14 +141,25 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
           </p>
           <h1 className="mt-3 text-4xl font-medium leading-[1.05] sm:text-5xl">{event.title}</h1>
 
-          <div className="mt-5 flex items-center gap-3">
-            <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
-            <p className="text-sm text-muted">
-              by <span className="font-semibold text-ink">{event.organizer.name}</span>
-              <span className="ml-2 inline-flex items-center gap-1 text-accent">
-                <ShieldCheckIcon className="h-4 w-4" /> Verified
-              </span>
-            </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <Link href={`/organizers/${event.organizer.id}`} className="group flex min-w-0 items-center gap-3">
+              <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
+              <p className="text-sm text-muted">
+                by <span className="font-semibold text-ink group-hover:text-brand-600">{event.organizer.name}</span>
+                <span className="ml-2 inline-flex items-center gap-1 text-accent">
+                  <ShieldCheckIcon className="h-4 w-4" /> Verified
+                </span>
+              </p>
+            </Link>
+            {user?.id !== event.organizerId && (
+              <FollowButton
+                organizerId={event.organizer.id}
+                initial={Boolean(following)}
+                loggedIn={Boolean(user)}
+                followers={event.organizer._count.followers}
+                compact
+              />
+            )}
           </div>
 
           <div className="mt-6">
@@ -133,12 +173,17 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
               title={`${start.weekday}, ${start.day} ${start.month} ${start.year}`}
               sub={end ? `${start.time} – ${end.time}` : `Starts at ${start.time}`}
             />
-            <InfoRow icon={<MapPinIcon className="h-5 w-5" />} label="Where" title={event.venue} sub="Olabisi Onabanjo University" />
+            <InfoRow icon={<MapPinIcon className="h-5 w-5" />} label="Where" title={event.venue} sub={campusInfo(event.campus).name} />
           </dl>
 
           <div id="tickets" className="mt-8 scroll-mt-24">
-            {approved ? (
-              <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} />
+            {cancelled ? (
+              <div className="card p-5 text-sm text-muted">
+                <h2 className="text-xl font-medium text-ink">Tickets</h2>
+                <p className="mt-1">This event was cancelled, so tickets are no longer on sale.</p>
+              </div>
+            ) : approved ? (
+              <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} maxPerUser={event.maxPerUser} />
             ) : (
               <div className="card p-5 text-sm text-muted">
                 <h2 className="text-xl font-medium text-ink">Tickets</h2>
@@ -154,7 +199,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </article>
       </div>
 
-      {approved && !soldOut && <MobileBuyBar targetId="tickets" label={price === 0 ? "Free entry" : `From ${naira(price)}`} />}
+      {approved && !cancelled && !soldOut && <MobileBuyBar targetId="tickets" label={price === 0 ? "Free entry" : `From ${naira(price)}`} />}
     </div>
   );
 }

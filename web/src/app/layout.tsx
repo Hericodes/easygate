@@ -7,6 +7,7 @@ import { countUnread, SEEN_COOKIE } from "@/lib/notifications";
 import BottomNavigation from "@/components/BottomNavigation";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import RegisterServiceWorker from "@/components/RegisterServiceWorker";
 import { siteUrl } from "@/lib/site";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
@@ -40,6 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main className="mx-auto max-w-6xl px-4 pb-8 pt-2 sm:pt-6">{children}</main>
         <Footer />
         <BottomNavigation loggedIn={Boolean(user)} organizer={isOrganizer(user)} />
+        <RegisterServiceWorker />
       </body>
     </html>
   );

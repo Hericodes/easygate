@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { checkUploadRate, imageIdFromUrl, readImageUpload, saveImage } from "@/lib/images";
+import { checkUploadRate, deleteImages, imageIdFromUrl, readImageUpload, saveImage } from "@/lib/images";
 
 /** Removes the account's previous profile photo, if it was one we stored. */
 async function deleteOldAvatar(userId: string, oldUrl: string | null) {
   const id = imageIdFromUrl(oldUrl);
-  if (id) await prisma.image.deleteMany({ where: { id, uploaderId: userId, kind: "AVATAR" } });
+  if (id) await deleteImages([id], userId, "AVATAR");
 }
 
 /** Set a new profile photo. Multipart form with a `file` field. */

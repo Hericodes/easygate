@@ -54,13 +54,19 @@ export default async function OrganizerDashboard() {
           <Link href="/organizer/scan" className="btn-ghost">
             <ScanQrIcon className="h-4 w-4" /> Scan tickets
           </Link>
+          <Link href="/organizer/payouts" className="btn-ghost">
+            <BanknoteIcon className="h-4 w-4" /> Earnings & payouts
+          </Link>
+          <Link href={`/organizers/${user.id}`} className="btn-ghost">
+            Your public page
+          </Link>
         </div>
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatTile label="Events" value={events.length.toLocaleString()} icon={<CalendarIcon className="h-5 w-5" />} />
         <StatTile label="Tickets sold" value={totalSold.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} delay={60} />
-        <StatTile label="Revenue" value={money(totalRevenue)} icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
+        <StatTile label="Ticket sales" value={money(totalRevenue)} icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
         <StatTile label="Checked in" value={totalIn.toLocaleString()} icon={<CircleCheckIcon className="h-5 w-5" />} delay={180} />
       </div>
 
@@ -96,7 +102,7 @@ export default async function OrganizerDashboard() {
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cat.tile}`}>{cat.label}</span>
-                      <EventStatusChip status={e.status} ended={ended} />
+                      <EventStatusChip status={e.status} ended={ended} cancelled={Boolean(e.cancelledAt)} />
                     </div>
                     <p className="mt-1 line-clamp-2 font-bold text-ink transition-colors group-hover:text-brand-700">{e.title}</p>
                     <p className="text-sm text-muted">

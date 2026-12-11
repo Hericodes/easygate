@@ -1,0 +1,26 @@
+import type { ReactNode } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { colors, space } from "../theme";
+
+/** A scrolling page for forms that moves out of the way of the keyboard. */
+export function FormScreen({ children, safeTop = false }: { children: ReactNode; safeTop?: boolean }) {
+  return (
+    <SafeAreaView style={styles.fill} edges={safeTop ? ["top", "bottom"] : ["bottom"]}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="automatic"
+        >
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: colors.page },
+  content: { padding: space.xl, gap: space.lg, flexGrow: 1 },
+});

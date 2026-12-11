@@ -5,7 +5,9 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasEnded } from "@/lib/format";
 import QRCodeTicket from "@/components/QRCodeTicket";
-import { ChevronLeftIcon, DownloadIcon } from "@/components/icons";
+import SimpleCard from "@/components/SimpleCard";
+import TransferTicket from "@/components/TransferTicket";
+import { AlertIcon, ChevronLeftIcon, DownloadIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -17,21 +19,50 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
   const ticket = await prisma.ticket.findUnique({
     where: { code },
     include: {
-      event: { select: { title: true, slug: true, venue: true, startsAt: true, endsAt: true } },
+      event: { select: { title: true, slug: true, venue: true, startsAt: true, endsAt: true, cancelledAt: true } },
       ticketType: { select: { name: true } },
+      order: { select: { refundReason: true } },
     },
   });
   // Only the ticket's owner can see it.
-  if (!ticket || ticket.userId !== user.id) notFound();
+  if (!ticket || ticket.userId !== user.id) {
+    // A ticket you sent to a friend: say where it went instead of "not found".
+    const sent = await prisma.ticketTransfer.findFirst({
+      where: { oldCode: code, fromUserId: user.id },
+      select: { createdAt: true, toUser: { select: { name: true } }, ticket: { select: { event: { select: { title: true } } } } },
+    });
+    if (!sent) notFound();
+    return (
+      <SimpleCard
+        title="You sent this ticket"
+        text={`Your ${sent.ticket.event.title} ticket now belongs to ${sent.toUser.name}. Its old QR code no longer works.`}
+      >
+        <Link href="/tickets" className="btn-primary w-full py-3">
+          My tickets
+        </Link>
+      </SimpleCard>
+    );
+  }
 
   const qr = await QRCode.toDataURL(ticket.code, { margin: 1, width: 480 });
-  const valid = !ticket.checkedInAt && !hasEnded(ticket.event);
+  const ended = hasEnded(ticket.event);
+  const valid = !ticket.checkedInAt && !ticket.voidedAt && !ended && !ticket.event.cancelledAt;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
       <Link href="/tickets" className="inline-flex items-center gap-1 py-2 text-sm font-semibold text-muted transition-colors hover:text-brand-600">
         <ChevronLeftIcon className="h-4 w-4" strokeWidth={2.4} /> My Tickets
       </Link>
+
+      {ticket.voidedAt && (
+        <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
+          <p>
+            <span className="font-semibold">This ticket was refunded and no longer works. </span>
+            {ticket.order.refundReason ? `${ticket.order.refundReason}.` : ""}
+          </p>
+        </div>
+      )}
 
       <QRCodeTicket
         code={ticket.code}
@@ -53,9 +84,12 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
         </Link>
       </div>
       {valid && (
-        <p className="text-center text-xs text-muted">
-          Tip: turn your screen brightness up at the gate. A saved copy works even without data.
-        </p>
+        <>
+          <p className="text-center text-xs text-muted">
+            Tip: turn your screen brightness up at the gate. A saved copy works even without data.
+          </p>
+          <TransferTicket code={ticket.code} eventTitle={ticket.event.title} />
+        </>
       )}
     </div>
   );

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { fulfillOrder } from "@/lib/tickets";
+import { releaseOrder } from "@/lib/tickets";
+import { confirmPayment } from "@/lib/payments";
 import { paystackEnabled } from "@/lib/paystack";
 
 /** Development-only stand-in for Paystack when no secret key is set. */
@@ -20,12 +21,14 @@ export async function POST(req: Request) {
     if (!order || order.userId !== user?.id) return jsonError("Order not found", 404);
 
     if (!succeed) {
-      await prisma.order.update({ where: { id: order.id }, data: { status: "FAILED" } });
+      await releaseOrder(reference);
       return NextResponse.json({ redirectUrl: "/tickets?error=payment-failed" });
     }
-    const ok = await fulfillOrder(reference, order.amountKobo);
+    const result = await confirmPayment(reference, order.amountKobo);
     return NextResponse.json({
-      redirectUrl: ok ? `/tickets?ref=${reference}` : "/tickets?error=sold-out",
+      redirectUrl: result.ok
+        ? `/tickets?ref=${reference}`
+        : `/tickets?error=${result.ok === false && result.reason === "cancelled" ? "event-cancelled" : "sold-out"}`,
     });
   } catch (err) {
     return handleError(err);
