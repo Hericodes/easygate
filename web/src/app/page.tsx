@@ -5,27 +5,29 @@ import HeroSection from "@/components/HeroSection";
 import InstallBanner from "@/components/InstallBanner";
 import { ArrowRightIcon, CalendarIcon } from "@/components/icons";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
-import { listUpcomingEvents } from "@/lib/events";
+import { listUpcomingEvents, topEvents } from "@/lib/events";
 import { currentSeason } from "@/lib/season";
 import { campusInfo } from "@/lib/campus";
 import { currentCampus } from "@/lib/campus-server";
 import CampusPicker from "@/components/CampusPicker";
+import ComingUpTicker from "@/components/ComingUpTicker";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const user = await getCurrentUser();
   const campus = await currentCampus(user);
-  const { events } = await listUpcomingEvents({ campus }, { take: 9 });
+  const [{ events }, top] = await Promise.all([listUpcomingEvents({ campus }, { take: 8 }), topEvents({ campus })]);
   const organizer = isOrganizer(user);
   const season = currentSeason();
-  // The hero shows the next event that has a flyer (or simply the next event).
-  const featured = events.find((e) => e.imageUrl) ?? events[0] ?? null;
-  const upcoming = events.filter((e) => e.id !== featured?.id).slice(0, 8);
+  const upcoming = events;
+  const featured = top[0] ?? null;
 
   return (
-    <div className="space-y-14 sm:space-y-20">
-      <HeroSection season={season} featured={featured} />
+    <div className="space-y-12 sm:space-y-16">
+      <HeroSection season={season} top={top} />
+
+      {events.length > 1 && <ComingUpTicker events={events} />}
 
       <section aria-labelledby="upcoming-heading">
         <div className="mb-6 flex items-end justify-between gap-3 border-b border-line pb-4">

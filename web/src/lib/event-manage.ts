@@ -55,6 +55,8 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
     changes.push(`New end time: ${fmt(data.endsAt)}.`);
   }
   if (data.venue !== event.venue) changes.push(`New venue: ${data.venue} (was ${event.venue}).`);
+  // A new start time or venue lets people who'd already bought ask for a refund.
+  const majorChange = data.startsAt.getTime() !== event.startsAt.getTime() || data.venue !== event.venue;
 
   const keep = new Set(data.ticketTypes.filter((t) => t.id).map((t) => t.id!));
   for (const id of keep) {
@@ -109,6 +111,7 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         imageUrl: data.imageUrl || null,
         ...(data.campus && isCampus(data.campus) ? { campus: data.campus } : {}),
         ...(data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),
+        ...(majorChange ? { majorChangeAt: new Date() } : {}),
         ...(needsFee
           ? { status: "UNPAID" } // hidden until the free-event fee is paid
           : event.status === "UNPAID"

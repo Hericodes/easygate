@@ -111,8 +111,11 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       orderBy: { reviewedAt: "desc" },
       take: 5,
     }),
+    admin
+      ? prisma.order.findMany({ where: { refundAskStatus: "PENDING" }, select: { refundAskedAt: true }, orderBy: { refundAskedAt: "desc" } })
+      : Promise.resolve([]),
   ]);
-  const [[tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents], [refunds, cancelled, received, doorDuty, followedEvents]] =
+  const [[tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents], [refunds, cancelled, received, doorDuty, followedEvents, refundAsks]] =
     await Promise.all([batchA, batchB]);
 
   const notes: Notice[] = [];
@@ -267,6 +270,17 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       body: "In the last 24 hours. See who's coming in your dashboard.",
       href: `/organizer/events/${eventId}`,
       at: new Date(e.last),
+    });
+  }
+
+  if (refundAsks.length) {
+    notes.push({
+      id: "admin-refund-asks",
+      kind: "admin",
+      title: `${refundAsks.length} refund request${refundAsks.length === 1 ? "" : "s"} waiting`,
+      body: "Buyers asked for a refund after an event changed. Answer before the event starts.",
+      href: "/admin/orders?status=ASKED",
+      at: refundAsks[0].refundAskedAt ?? new Date(now),
     });
   }
 

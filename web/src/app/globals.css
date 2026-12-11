@@ -49,6 +49,8 @@
   --animate-gradient: none;
   --animate-scan: scan 2.4s ease-in-out infinite;
   --animate-grow-x: grow-x 1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  /* The home page's "this week" ticker: the content is doubled, so -50% loops seamlessly. */
+  --animate-marquee: marquee 45s linear infinite;
 }
 
 :root {
@@ -85,6 +87,9 @@
 }
 @keyframes grow-x {
   from { transform: scaleX(0); }
+}
+@keyframes marquee {
+  to { transform: translateX(-50%); }
 }
 
 /* ---------------------------------------------------------------

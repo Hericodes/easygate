@@ -5,26 +5,38 @@ export type EventFilters = { q?: string; campus?: string; category?: string; org
 
 export const PAGE_SIZE = 24;
 
+/**
+ * Events that haven't ended, the same rule as hasEnded(): over at their end time, or 6 hours after
+ * they start if the organizer gave no end time. Ended events drop out of every student list.
+ */
+export function notEndedWhere(now = Date.now()): Prisma.EventWhereInput {
+  return { OR: [{ endsAt: { gt: new Date(now) } }, { endsAt: null, startsAt: { gt: new Date(now - 6 * 3600e3) } }] };
+}
+
 /** Public events that haven't ended: approved, published, not cancelled. */
 export function upcomingWhere(f: EventFilters): Prisma.EventWhereInput {
   return {
     published: true,
     status: "APPROVED",
     cancelledAt: null,
-    startsAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) },
     ...(f.campus ? { campus: f.campus } : {}),
     ...(f.category ? { category: f.category } : {}),
     ...(f.organizerId ? { organizerId: f.organizerId } : {}),
-    ...(f.q
-      ? {
-          // Postgres matching is case-sensitive by default; "afro" should find "Afrobeats".
-          OR: [
-            { title: { contains: f.q, mode: "insensitive" } },
-            { venue: { contains: f.q, mode: "insensitive" } },
-            { description: { contains: f.q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
+    AND: [
+      notEndedWhere(),
+      ...(f.q
+        ? [
+            {
+              // Postgres matching is case-sensitive by default; "afro" should find "Afrobeats".
+              OR: [
+                { title: { contains: f.q, mode: "insensitive" as const } },
+                { venue: { contains: f.q, mode: "insensitive" as const } },
+                { description: { contains: f.q, mode: "insensitive" as const } },
+              ],
+            },
+          ]
+        : []),
+    ],
   };
 }
 
@@ -48,6 +60,24 @@ export async function listUpcomingEvents(f: EventFilters, opts: { cursor?: strin
   const hasMore = rows.length > take;
   const events = hasMore ? rows.slice(0, take) : rows;
   return { events, nextCursor: hasMore ? events[events.length - 1].id : null };
+}
+
+const goingCount = (e: { ticketTypes: { sold: number }[] }) => e.ticketTypes.reduce((n, t) => n + t.sold, 0);
+
+/**
+ * The most popular events this week (most tickets taken), for the home page's rotating deck.
+ * Tops up with the most popular later events when fewer than `take` are on this week.
+ */
+export async function topEvents(f: EventFilters, take = 3) {
+  const week = new Date(Date.now() + 7 * 24 * 3600e3);
+  const [thisWeek, later] = await Promise.all([
+    prisma.event.findMany({ where: { ...upcomingWhere(f), startsAt: { lte: week } }, include: cardInclude, orderBy: { startsAt: "asc" }, take: 60 }),
+    prisma.event.findMany({ where: { ...upcomingWhere(f), startsAt: { gt: week } }, include: cardInclude, orderBy: { startsAt: "asc" }, take: 30 }),
+  ]);
+  const rank = <T extends { startsAt: Date; ticketTypes: { sold: number }[] }>(list: T[]) =>
+    [...list].sort((a, b) => goingCount(b) - goingCount(a) || a.startsAt.getTime() - b.startsAt.getTime());
+  const top = [...rank(thisWeek), ...rank(later)].slice(0, take);
+  return top.map((e) => ({ ...e, going: goingCount(e), thisWeek: e.startsAt <= week }));
 }
 
 export function countUpcomingEvents(f: EventFilters) {

@@ -135,6 +135,8 @@ model Event {
   cancelReason     String?
   // When the N500 free-event fee was paid. It belongs to the event, so a rejected event can be resubmitted free.
   activationPaidAt DateTime?
+  // Last time the organizer changed the start time or venue. Buyers from before it may ask for a refund.
+  majorChangeAt    DateTime?
   createdAt        DateTime  @default(now())
 
   organizerId String
@@ -186,8 +188,15 @@ model Order {
   // Tracking link the buyer arrived through, for organizer analytics.
   source            String?
   refundReason      String?
-  refundRequestedAt DateTime?
+  refundRequestedAt DateTime? // when the refund was sent to Paystack (not the buyer's request: see refundAsk*)
   refundedAt        DateTime?
+  // The buyer asking for a refund after the event changed. PENDING (waiting for an admin) | DECLINED.
+  // Cleared to APPROVED when an admin refunds it.
+  refundAskStatus   String?
+  refundAskReason   String?
+  refundAskedAt     DateTime?
+  refundAskNote     String? // the admin's reason, if declined
+  refundAskAnsweredAt DateTime?
 
   userId       String
   user         User       @relation(fields: [userId], references: [id])
@@ -201,6 +210,7 @@ model Order {
   @@index([eventId, status])
   @@index([userId])
   @@index([status, expiresAt])
+  @@index([refundAskStatus])
 }
 
 model Ticket {

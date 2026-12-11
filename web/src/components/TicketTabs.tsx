@@ -2,12 +2,12 @@ import Link from "next/link";
 
 type Tab = "upcoming" | "past" | "history";
 
-/** Segmented control for My Tickets: Upcoming · Past · Orders. */
+/** Segmented control for My Tickets: Upcoming · Past · Transactions. */
 export default function TicketTabs({ active, counts }: { active: Tab; counts?: { upcoming: number; past: number } }) {
   const tabs: [Tab, string, string, number | undefined][] = [
     ["upcoming", "/tickets", "Upcoming", counts?.upcoming],
     ["past", "/tickets?view=past", "Past", counts?.past],
-    ["history", "/tickets/history", "Orders", undefined],
+    ["history", "/tickets/history", "Transactions", undefined],
   ];
   return (
     <div className="inline-flex gap-1 rounded-full bg-white p-1 shadow-[var(--shadow-card)] ring-1 ring-line">

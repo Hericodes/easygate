@@ -197,16 +197,72 @@ export async function sendEventChanged(eventId: string, changes: string[]) {
       paragraphs: [
         `Hi ${user.name.split(" ")[0]}, the organizer changed some details of an event you have tickets for.`,
         ...changes,
-        "Your tickets still work. If you can no longer go, reply to this email or contact the organizer.",
+        "Your tickets still work. If you can no longer go, you can ask for a full refund (service fee included) from your ticket or Ticket history, any time before the event starts.",
       ],
       details: [
         ["When", when(event.startsAt)],
         ["Where", event.venue],
       ],
-      button: { label: "See the event", href: `/events/${event.slug}` },
+      button: { label: "See my tickets", href: "/tickets" },
     });
     await sendEmail({ to: user.email, subject: `Changed: ${event.title}`, html, text });
   }
+}
+
+/** A buyer asked for a refund: tell support (to review in admin) and confirm to the buyer. */
+export async function sendRefundAskReceived(orderId: string) {
+  const o = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { user: { select: { email: true, name: true } }, event: { select: { title: true, startsAt: true } } },
+  });
+  if (!o || o.refundAskStatus !== "PENDING") return;
+  const amount = money(o.amountKobo);
+  const toSupport = layout({
+    heading: `Refund request: ${o.event.title}`,
+    paragraphs: [`${o.user.name} asked for a refund after the event changed.`, ...(o.refundAskReason ? [`Reason: ${o.refundAskReason}`] : [])],
+    details: [
+      ["Buyer", `${o.user.name} <${o.user.email}>`],
+      ["Order", o.reference],
+      ["Amount", amount],
+      ["Event starts", when(o.event.startsAt)],
+    ],
+    button: { label: "Approve or decline", href: "/admin/orders?status=ASKED" },
+    footer: "Answer it before the event starts.",
+  });
+  await sendEmail({ to: SITE.supportEmail, subject: `[Refund request] ${o.event.title}: ${o.user.name}`, ...toSupport, replyTo: o.user.email });
+  const toBuyer = layout({
+    heading: "We've got your refund request",
+    paragraphs: [
+      `Hi ${o.user.name.split(" ")[0]}, we've received your request for a refund for ${o.event.title}. We'll email you our answer, usually within a day.`,
+      "Your tickets keep working until then, in case you still decide to go.",
+    ],
+    details: [
+      ["Order", o.reference],
+      ["Amount", amount],
+    ],
+    button: { label: "Ticket history", href: "/tickets/history" },
+  });
+  await sendEmail({ to: o.user.email, subject: `Refund request received: ${o.event.title}`, ...toBuyer });
+}
+
+/** The buyer's refund request was declined. */
+export async function sendRefundAskDeclined(orderId: string) {
+  const o = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { user: { select: { email: true, name: true } }, event: { select: { title: true } } },
+  });
+  if (!o || o.refundAskStatus !== "DECLINED") return;
+  const { html, text } = layout({
+    heading: "About your refund request",
+    paragraphs: [
+      `Hi ${o.user.name.split(" ")[0]}, we couldn't approve your refund for ${o.event.title}.`,
+      ...(o.refundAskNote ? [`Reason: ${o.refundAskNote}`] : []),
+      "Your tickets still work. If you can't go, you can send them to a friend for free from the ticket page.",
+    ],
+    details: [["Order", o.reference]],
+    button: { label: "My tickets", href: "/tickets" },
+  });
+  await sendEmail({ to: o.user.email, subject: `Your refund request: ${o.event.title}`, html, text });
 }
 
 export async function sendTicketTransferred(transferId: string) {

@@ -8,17 +8,17 @@ export const metadata: Metadata = { title: "Refund policy · Look4Event" };
 // Plain-language draft written to match how the site actually behaves. Have a lawyer review it before relying on it.
 export default function RefundsPage() {
   return (
-    <LegalPage title="Refund policy" updated="10 December 2026">
+    <LegalPage title="Refund policy" updated="11 December 2026">
       <p>
         {SITE.name} sells tickets on behalf of event organizers. This page explains when you get your money back. Paid
-        tickets are paid through Paystack, and refunds go back to the card or bank account you paid with.
+        tickets are paid through Paystack, and refunds go back to the card or bank account you paid with. A refund always
+        returns <strong>everything you paid, including the service fee</strong>.
       </p>
 
       <h2>You are refunded automatically when</h2>
       <ul>
         <li>
-          <strong>The event is cancelled.</strong> Everyone who paid gets a full refund of the ticket price, and an email
-          telling them so.
+          <strong>The event is cancelled.</strong> Everyone who paid gets a full refund, and an email telling them so.
         </li>
         <li>
           <strong>Tickets sold out while you were paying.</strong> If your payment arrives after the last ticket is gone
@@ -30,11 +30,13 @@ export default function RefundsPage() {
         </li>
       </ul>
 
-      <h2>Other refunds</h2>
+      <h2>If the event changes</h2>
       <p>
-        If the date, time or venue changes, we email every ticket holder. If you can no longer go, ask for a refund through
-        the <Link href="/help">Help page</Link> before the event starts. We decide these with the organizer, and we will
-        usually agree when the change is significant.
+        If the organizer changes the date, time or venue after you bought your ticket, we email you, and an{" "}
+        <strong>Ask for a refund</strong> button appears on your ticket and in <Link href="/tickets/history">Ticket history</Link>.
+        You can use it until the event starts, as long as none of the tickets in that order have been used or sent to someone
+        else. A refund covers the whole order. We review each request, usually within a day, and email you the answer; your
+        tickets keep working until then.
       </p>
       <p>
         Tickets are not otherwise refundable because you changed your mind or couldn&apos;t attend. You can{" "}

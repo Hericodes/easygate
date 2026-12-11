@@ -4,12 +4,14 @@ import { requireAdmin } from "@/lib/admin";
 import { eventDate, money } from "@/lib/format";
 import AdminSearch from "@/components/AdminSearch";
 import EmptyState from "@/components/EmptyState";
+import RefundAskActions from "@/components/RefundAskActions";
 import RefundButton from "@/components/RefundButton";
 import { ReceiptIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
 const FILTERS = [
+  ["ASKED", "Refund requests"],
   ["ALL", "All"],
   ["PAID", "Paid"],
   ["REFUND_PENDING", "Refunding"],
@@ -39,9 +41,10 @@ export default async function AdminOrders({
   const q = sp.q?.trim() || undefined;
   const status = FILTERS.some(([v]) => v === sp.status) ? sp.status! : "ALL";
 
-  const orders = await prisma.order.findMany({
+  const [orders, asked] = await Promise.all([
+    prisma.order.findMany({
     where: {
-      ...(status === "ALL" ? {} : { status }),
+      ...(status === "ALL" ? {} : status === "ASKED" ? { refundAskStatus: "PENDING" } : { status }),
       ...(q
         ? {
             OR: [
@@ -53,16 +56,19 @@ export default async function AdminOrders({
           }
         : {}),
     },
-    orderBy: { createdAt: "desc" },
+    // Refund requests: the most urgent (event soonest) first.
+    orderBy: status === "ASKED" ? { event: { startsAt: "asc" } } : { createdAt: "desc" },
     take: 50,
     include: {
       user: { select: { name: true, email: true } },
-      event: { select: { title: true, slug: true } },
+      event: { select: { title: true, slug: true, startsAt: true } },
       ticketType: { select: { name: true } },
       _count: { select: { tickets: true } },
       tickets: { where: { checkedInAt: { not: null } }, select: { id: true } },
     },
-  });
+    }),
+    prisma.order.count({ where: { refundAskStatus: "PENDING" } }),
+  ]);
 
   return (
     <div className="space-y-4">
@@ -77,6 +83,9 @@ export default async function AdminOrders({
               }`}
             >
               {label}
+              {value === "ASKED" && asked > 0 && (
+                <span className="ml-1.5 rounded-full bg-hot px-1.5 py-0.5 text-[10px] font-bold text-white">{asked}</span>
+              )}
             </Link>
           ))}
         </div>
@@ -113,7 +122,18 @@ export default async function AdminOrders({
                 {o.refundReason && (o.status === "REFUND_PENDING" || o.status === "REFUNDED") && (
                   <p className="max-w-[14rem] text-[11px] text-muted">{o.refundReason}</p>
                 )}
-                {o.status === "PAID" && <RefundButton orderId={o.id} checkedIn={o.tickets.length} />}
+                {o.status === "PAID" && o.refundAskStatus === "PENDING" ? (
+                  <>
+                    <p className="max-w-[16rem] text-[11px] text-amber-800">
+                      <span className="font-semibold">Asked for a refund</span> {o.refundAskedAt ? eventDate(o.refundAskedAt) : ""}: {o.refundAskReason}
+                      <br />
+                      Event starts {eventDate(o.event.startsAt)}
+                    </p>
+                    <RefundAskActions orderId={o.id} amountKobo={o.amountKobo} />
+                  </>
+                ) : (
+                  o.status === "PAID" && <RefundButton orderId={o.id} checkedIn={o.tickets.length} />
+                )}
                 {o.status === "REFUND_PENDING" && !o.refundRequestedAt && <RefundButton orderId={o.id} retry />}
               </div>
             </li>

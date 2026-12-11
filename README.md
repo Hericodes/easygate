@@ -125,8 +125,11 @@ Tickets are issued only after the payment is verified with Paystack, either on t
   If a payment arrives after its hold ran out and the seats are gone, it's refunded automatically.
 - **Limits:** each event has a per-account ticket limit (default 10, set by the organizer). Free tickets need a confirmed email
   (once email is set up), so one person can't grab them all with throwaway accounts.
-- **Refunds** go through the Paystack API: admins refund from **Admin → Orders**, and cancelling an event refunds every paid order.
-  Orders show "Refund on its way" until Paystack's `refund.processed` webhook arrives.
+- **Refunds** go through the Paystack API and always return everything the buyer paid (service fee included). Cancelling an
+  event refunds every paid order. If the organizer changes the start time or venue, earlier buyers get an **Ask for a refund**
+  button (on the ticket and in Ticket history) until the event starts; requests wait under **Admin → Orders → Refund
+  requests** to be approved or declined. Admins can also refund any order from there. Orders show "Refund on its way" until
+  Paystack's `refund.processed` webhook arrives.
 - **Withdrawals:** all ticket money lands in Look4Event's Paystack balance. Organizers add a bank account at
   **/organizer/payouts** (the name is checked with the bank, and it's registered as a Paystack transfer recipient), then
   withdraw for themselves: minimum ₦1,000, only money from events that have **ended** (so cancelled events can still be

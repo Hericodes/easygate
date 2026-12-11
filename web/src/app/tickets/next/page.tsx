@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { notEndedWhere } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function NextTicket() {
       userId: user.id,
       checkedInAt: null,
       voidedAt: null,
-      event: { startsAt: { gte: new Date(Date.now() - 6 * 3600e3) } },
+      event: { cancelledAt: null, ...notEndedWhere() },
     },
     orderBy: { event: { startsAt: "asc" } },
     select: { code: true },

@@ -16,8 +16,11 @@ export default function EventCover({
   imageUrl,
   size = "md",
   showTitle = true,
+  showCategory = true,
   fit,
 }: {
+  /** Off where a badge sits in the top corner (the category is shown elsewhere). */
+  showCategory?: boolean;
   title: string;
   category: string;
   imageUrl?: string | null;
@@ -34,9 +37,7 @@ export default function EventCover({
   const [c1] = cat.hex;
   return (
     <div className={`grain relative flex h-full w-full flex-col justify-between overflow-hidden text-[#fbf3e6] ${PAD[size]}`} style={{ backgroundColor: c1 }}>
-      {size !== "sm" && (
-        <p className="eyebrow text-[10px] text-[#fbf3e6]/70 sm:text-[11px]">{cat.label}</p>
-      )}
+      {size !== "sm" && <p className="eyebrow text-[10px] text-[#fbf3e6]/70 sm:text-[11px]">{showCategory ? cat.label : " "}</p>}
       {showTitle && (
         <p className={`line-clamp-4 font-display font-medium tracking-[-0.02em] ${TITLE_SIZE[size]}`}>{title}</p>
       )}

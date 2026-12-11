@@ -4,7 +4,9 @@ import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { hasEnded } from "@/lib/format";
+import { ASK_INCLUDE, canAskForRefund } from "@/lib/refund-requests";
 import QRCodeTicket from "@/components/QRCodeTicket";
+import RefundAskButton from "@/components/RefundAskButton";
 import SimpleCard from "@/components/SimpleCard";
 import TransferTicket from "@/components/TransferTicket";
 import { AlertIcon, ChevronLeftIcon, DownloadIcon } from "@/components/icons";
@@ -21,7 +23,7 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
     include: {
       event: { select: { title: true, slug: true, venue: true, startsAt: true, endsAt: true, cancelledAt: true } },
       ticketType: { select: { name: true } },
-      order: { select: { refundReason: true } },
+      order: { include: ASK_INCLUDE },
     },
   });
   // Only the ticket's owner can see it.
@@ -47,6 +49,9 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
   const qr = await QRCode.toDataURL(ticket.code, { margin: 1, width: 480 });
   const ended = hasEnded(ticket.event);
   const valid = !ticket.checkedInAt && !ticket.voidedAt && !ended && !ticket.event.cancelledAt;
+  // Only the buyer can ask (someone who was sent the ticket didn't pay for it).
+  const order = ticket.order;
+  const canAsk = order.userId === user.id && canAskForRefund(order).ok;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
@@ -90,6 +95,26 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
           </p>
           <TransferTicket code={ticket.code} eventTitle={ticket.event.title} />
         </>
+      )}
+      {valid && order.userId === user.id && order.refundAskStatus === "PENDING" && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          You asked for a refund. We&apos;ll email you our answer; this ticket keeps working until then.
+        </p>
+      )}
+      {valid && order.userId === user.id && order.refundAskStatus === "DECLINED" && (
+        <p className="rounded-xl bg-sand/60 px-4 py-3 text-sm text-ink">
+          Your refund request was declined{order.refundAskNote ? `: ${order.refundAskNote}` : "."} You can still send the ticket to a friend.
+        </p>
+      )}
+      {valid && canAsk && (
+        <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
+          <p className="text-sm text-amber-900">
+            <span className="font-semibold">This event changed after you bought your ticket.</span> If you can&apos;t make it anymore, you
+            can ask for a refund before it starts.
+            {order.quantity > 1 ? ` It covers your whole order (${order.quantity} tickets).` : ""}
+          </p>
+          <RefundAskButton reference={order.reference} amountKobo={order.amountKobo} />
+        </div>
       )}
     </div>
   );
