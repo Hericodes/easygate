@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { needsEmailVerification, type SessionUser } from "./auth";
-import { feeFor } from "./site";
+import { buyerPrice, ticketFee } from "./pricing";
 import { paystackEnabled, refundTransaction } from "./paystack";
 
 /**
@@ -97,7 +97,7 @@ export async function createOrder(input: {
   const { user, ticketTypeId, quantity } = input;
   const tt = await prisma.ticketType.findUnique({
     where: { id: ticketTypeId },
-    include: { event: { include: { organizer: { select: { payoutAccount: { select: { subaccountCode: true } } } } } } },
+    include: { event: true },
   });
   if (!tt || !tt.event.published || tt.event.status !== "APPROVED") throw new UserError("Ticket not found", 404);
   const event = tt.event;
@@ -111,9 +111,9 @@ export async function createOrder(input: {
 
   await expireStaleHolds(tt.id);
 
-  const amountKobo = tt.priceKobo * quantity;
-  const feeKobo = feeFor(amountKobo);
-  const subaccountCode = !free && paystackEnabled() ? (event.organizer.payoutAccount?.subaccountCode ?? null) : null;
+  // The buyer pays the ticket price plus the service fee; the fee is Look4Event's, the price is the organizer's.
+  const amountKobo = buyerPrice(tt.priceKobo) * quantity;
+  const feeKobo = ticketFee(tt.priceKobo) * quantity;
 
   // Credit the tracking link the buyer came through, if it belongs to this event.
   const refCode = input.ref || input.refsByEvent?.[event.id];
@@ -150,7 +150,6 @@ export async function createOrder(input: {
         quantity,
         amountKobo,
         feeKobo,
-        subaccountCode,
         source,
         userId: user.id,
         eventId: event.id,

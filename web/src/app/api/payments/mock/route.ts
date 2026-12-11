@@ -6,6 +6,7 @@ import { handleError, jsonError } from "@/lib/api";
 import { releaseOrder } from "@/lib/tickets";
 import { confirmPayment } from "@/lib/payments";
 import { paystackEnabled } from "@/lib/paystack";
+import { confirmActivation, failActivation, isActivationReference } from "@/lib/activation";
 
 /** Development-only stand-in for Paystack when no secret key is set. */
 export async function POST(req: Request) {
@@ -17,6 +18,18 @@ export async function POST(req: Request) {
     const { reference, succeed } = z
       .object({ reference: z.string(), succeed: z.boolean() })
       .parse(await req.json());
+    if (isActivationReference(reference)) {
+      const activation = await prisma.eventActivation.findUnique({ where: { reference } });
+      if (!activation || activation.userId !== user?.id) return jsonError("Payment not found", 404);
+      const page = `/organizer/events/${activation.eventId}`;
+      if (!succeed) {
+        await failActivation(reference);
+        return NextResponse.json({ redirectUrl: `${page}?fee=failed` });
+      }
+      const result = await confirmActivation(reference, activation.amountKobo);
+      return NextResponse.json({ redirectUrl: `${page}?fee=${result.ok ? "paid" : "failed"}` });
+    }
+
     const order = await prisma.order.findUnique({ where: { reference } });
     if (!order || order.userId !== user?.id) return jsonError("Order not found", 404);
 

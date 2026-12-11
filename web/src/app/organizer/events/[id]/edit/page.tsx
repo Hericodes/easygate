@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireOwnEvent } from "@/lib/organizer";
 import { hasEnded, toLagosInput } from "@/lib/format";
 import { CAMPUSES } from "@/lib/campus";
+import { isAdmin } from "@/lib/auth";
+import { isAllFree } from "@/lib/pricing";
 import EmptyState from "@/components/EmptyState";
 import EventForm from "@/components/EventForm";
 import { CalendarIcon, ChevronLeftIcon } from "@/components/icons";
@@ -10,7 +12,9 @@ export const dynamic = "force-dynamic";
 
 export default async function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { event } = await requireOwnEvent(id);
+  const { event, user } = await requireOwnEvent(id);
+  // Mirrors updateEvent: no fee if already paid, or if the event was free before (and isn't waiting for the fee).
+  const feeExempt = Boolean(event.activationPaidAt) || (isAllFree(event.ticketTypes) && event.status !== "UNPAID");
   const locked = event.cancelledAt ? "cancelled" : hasEnded(event) ? "ended" : null;
 
   return (
@@ -32,6 +36,8 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
         />
       ) : (
         <EventForm
+          autoApprove={isAdmin(user)}
+          feeExempt={feeExempt}
           initial={{
             id: event.id,
             title: event.title,

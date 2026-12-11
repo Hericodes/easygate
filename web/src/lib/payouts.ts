@@ -1,25 +1,30 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { hasEnded } from "./format";
 
 /**
  * What Look4Event owes each organizer.
  *
- *   earned   = paid orders, minus Look4Event's fee, that Paystack did NOT already split to the organizer
- *   clawback = refunds of orders that WERE split (the organizer got that money, Look4Event paid the refund)
- *   paid out = payouts recorded by admins
- *   balance  = earned - clawback - paid out      (negative: the organizer owes Look4Event)
- *
- * Orders split through a Paystack subaccount are settled by Paystack directly, so they're shown
- * as "paid by Paystack" and don't add to the balance.
+ *   earned     = paid orders minus Look4Event's service fee (the full ticket price), except old sales
+ *                Paystack already split to the organizer
+ *   clawback   = refunds of those old split sales (the organizer got the money, Look4Event paid the refund)
+ *   paid out   = withdrawals (sent or on the way) + payouts recorded by admins; failed withdrawals don't count
+ *   balance    = earned - clawback - paid out              (negative: the organizer owes Look4Event)
+ *   available  = what can be withdrawn now: the same sum, but only counting events that have ended
+ *                (money for upcoming events stays put in case the event is cancelled and refunded)
  */
 export type Balance = {
   organizerId: string;
-  grossKobo: number; // ticket sales (paid orders)
-  feeKobo: number; // Look4Event's share of those
-  splitKobo: number; // paid straight to the organizer by Paystack
-  earnedKobo: number; // owed through manual payouts
+  grossKobo: number; // what buyers paid (service fees included)
+  feeKobo: number; // Look4Event's service fees in that
+  splitKobo: number; // old sales paid straight to the organizer by Paystack
+  earnedKobo: number; // owed through withdrawals and payouts
+  upcomingKobo: number; // part of earned from events that haven't ended yet
   clawbackKobo: number;
-  paidOutKobo: number;
+  paidOutKobo: number; // completed or on the way
+  pendingKobo: number; // withdrawals sent but not yet confirmed by Paystack (part of paidOut)
   balanceKobo: number;
+  availableKobo: number;
 };
 
 const empty = (organizerId: string): Balance => ({
@@ -28,26 +33,37 @@ const empty = (organizerId: string): Balance => ({
   feeKobo: 0,
   splitKobo: 0,
   earnedKobo: 0,
+  upcomingKobo: 0,
   clawbackKobo: 0,
   paidOutKobo: 0,
+  pendingKobo: 0,
   balanceKobo: 0,
+  availableKobo: 0,
 });
 
+/** Payouts that count as money already given to the organizer. */
+export const COUNTED_PAYOUT = ["SUCCESS", "PENDING"];
+
 /** Balances for one organizer, or for every organizer with any sales or payouts. */
-export async function balances(organizerId?: string): Promise<Balance[]> {
+export async function balances(organizerId?: string, db: Prisma.TransactionClient = prisma): Promise<Balance[]> {
   const eventFilter = organizerId ? { event: { organizerId } } : {};
   const [paid, clawbacks, payouts] = await Promise.all([
-    prisma.order.findMany({
+    db.order.findMany({
       where: { status: "PAID", amountKobo: { gt: 0 }, ...eventFilter },
-      select: { amountKobo: true, feeKobo: true, subaccountCode: true, event: { select: { organizerId: true } } },
+      select: {
+        amountKobo: true,
+        feeKobo: true,
+        subaccountCode: true,
+        event: { select: { organizerId: true, startsAt: true, endsAt: true } },
+      },
     }),
-    prisma.order.findMany({
+    db.order.findMany({
       where: { status: { in: ["REFUND_PENDING", "REFUNDED"] }, subaccountCode: { not: null }, paidAt: { not: null }, ...eventFilter },
       select: { amountKobo: true, feeKobo: true, event: { select: { organizerId: true } } },
     }),
-    prisma.payout.groupBy({
-      by: ["organizerId"],
-      where: organizerId ? { organizerId } : {},
+    db.payout.groupBy({
+      by: ["organizerId", "status"],
+      where: { status: { in: COUNTED_PAYOUT }, ...(organizerId ? { organizerId } : {}) },
       _sum: { amountKobo: true },
     }),
   ]);
@@ -59,16 +75,27 @@ export async function balances(organizerId?: string): Promise<Balance[]> {
     const net = o.amountKobo - o.feeKobo;
     b.grossKobo += o.amountKobo;
     b.feeKobo += o.feeKobo;
-    if (o.subaccountCode) b.splitKobo += net;
-    else b.earnedKobo += net;
+    if (o.subaccountCode) {
+      b.splitKobo += net;
+    } else {
+      b.earnedKobo += net;
+      if (!hasEnded(o.event)) b.upcomingKobo += net;
+    }
   }
   for (const o of clawbacks) get(o.event.organizerId).clawbackKobo += o.amountKobo - o.feeKobo;
-  for (const p of payouts) get(p.organizerId).paidOutKobo += p._sum.amountKobo ?? 0;
-  for (const b of map.values()) b.balanceKobo = b.earnedKobo - b.clawbackKobo - b.paidOutKobo;
+  for (const p of payouts) {
+    const b = get(p.organizerId);
+    b.paidOutKobo += p._sum.amountKobo ?? 0;
+    if (p.status === "PENDING") b.pendingKobo += p._sum.amountKobo ?? 0;
+  }
+  for (const b of map.values()) {
+    b.balanceKobo = b.earnedKobo - b.clawbackKobo - b.paidOutKobo;
+    b.availableKobo = Math.max(0, b.balanceKobo - b.upcomingKobo);
+  }
   if (organizerId && !map.has(organizerId)) map.set(organizerId, empty(organizerId));
   return [...map.values()];
 }
 
-export async function balanceFor(organizerId: string) {
-  return (await balances(organizerId))[0];
+export async function balanceFor(organizerId: string, db: Prisma.TransactionClient = prisma) {
+  return (await balances(organizerId, db))[0];
 }

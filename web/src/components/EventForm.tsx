@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CATEGORIES } from "@/lib/format";
+import { CATEGORIES, naira } from "@/lib/format";
+import { buyerPrice, FREE_EVENT_FEE_KOBO, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import FlyerUpload from "./FlyerUpload";
 import { LockIcon, XIcon } from "./icons";
 
@@ -32,11 +33,14 @@ const fromLagosInput = (v: string) => (v ? new Date(`${v}:00+01:00`).toISOString
  */
 export default function EventForm({
   autoApprove = false,
+  feeExempt = false,
   initial,
   campuses = [],
   defaultCampus,
 }: {
   autoApprove?: boolean;
+  /** Doesn't need the free-event fee (already paid, or free since before the fee existed). */
+  feeExempt?: boolean;
   initial?: EventFormInitial;
   campuses?: { code: string; name: string }[];
   defaultCampus?: string;
@@ -51,6 +55,9 @@ export default function EventForm({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  const needsFee = !autoApprove && !feeExempt && ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
+  const submitLabelFee = needsFee ? ` and pay ${naira(FREE_EVENT_FEE_KOBO)}` : "";
 
   function updateTT(i: number, patch: Partial<TT>) {
     setTicketTypes((list) => list.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -76,6 +83,15 @@ export default function EventForm({
     const body = await res.json();
     setLoading(false);
     if (!res.ok) return setError(body.error);
+    if (body.needsActivation || body.event?.status === "UNPAID") {
+      // A free event: straight on to the N500 submission fee.
+      const pay = await fetch(`/api/organizer/events/${body.event.id}/activate`, { method: "POST" });
+      const payBody = await pay.json().catch(() => ({}));
+      if (pay.ok && payBody.redirectUrl) {
+        window.location.href = payBody.redirectUrl;
+        return;
+      }
+    }
     router.push(`/organizer/events/${body.event.id}${editing ? "?saved=1" : ""}`);
     router.refresh();
   }
@@ -155,8 +171,15 @@ export default function EventForm({
           </button>
         </div>
         <p className="text-sm text-muted">
-          Set price to 0 for free tickets.{editing ? " Once a ticket type has buyers, its price is locked and its quantity can't go below what's sold." : ""}
+          Set price to 0 for free tickets. You get the full price; buyers pay a {SERVICE_FEE_PERCENT}% service fee on top.
+          {editing ? " Once a ticket type has buyers, its price is locked and its quantity can't go below what's sold." : ""}
         </p>
+        {needsFee && (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            <strong>Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</strong> You&apos;ll pay it with Paystack next; then an admin
+            reviews your event. If it isn&apos;t approved, you can fix it and resubmit without paying again.
+          </p>
+        )}
         {ticketTypes.map((t, i) => {
           const locked = Boolean(t.taken);
           return (
@@ -208,6 +231,11 @@ export default function EventForm({
               >
                 <XIcon className="h-4 w-4" />
               </button>
+              {Number(t.priceNaira) > 0 && (
+                <p className="col-span-3 text-xs text-muted sm:col-span-4">
+                  Buyers pay {naira(buyerPrice(Math.round(Number(t.priceNaira) * 100)))}; you get {naira(Math.round(Number(t.priceNaira) * 100))}
+                </p>
+              )}
               {locked && <p className="col-span-3 text-xs text-muted sm:col-span-4">{t.taken} sold or being paid for</p>}
             </div>
           );
@@ -235,10 +263,12 @@ export default function EventForm({
           : loading
             ? "Saving…"
             : editing
-              ? "Save changes"
+              ? `Save changes${submitLabelFee}`
               : autoApprove
                 ? "Publish event"
-                : "Submit event for review"}
+                : needsFee
+                  ? `Continue to pay ${naira(FREE_EVENT_FEE_KOBO)}`
+                  : "Submit event for review"}
       </button>
     </form>
   );

@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { paystackEnabled } from "@/lib/paystack";
 import { naira } from "@/lib/format";
 import MockPayButtons from "@/components/MockPayButtons";
+import { ACTIVATION_PREFIX } from "@/lib/activation";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,27 @@ export default async function MockCheckout({
   const { reference } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+
+  // The N500 free-event fee.
+  if (reference?.startsWith(ACTIVATION_PREFIX)) {
+    const activation = await prisma.eventActivation.findUnique({ where: { reference }, include: { event: { select: { title: true } } } });
+    if (!activation || activation.userId !== user.id) notFound();
+    if (activation.status === "PAID") redirect(`/organizer/events/${activation.eventId}?fee=paid`);
+    return (
+      <div className="mx-auto max-w-md">
+        <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <strong>Test mode.</strong> Add <code>PAYSTACK_SECRET_KEY</code> to <code>.env</code> to use real Paystack checkout.
+        </div>
+        <div className="card p-6">
+          <p className="text-sm text-muted">Free event submission fee for</p>
+          <h1 className="text-xl font-bold">{activation.event.title}</h1>
+          <p className="mt-4 text-3xl font-bold">{naira(activation.amountKobo)}</p>
+          <MockPayButtons reference={activation.reference} />
+        </div>
+      </div>
+    );
+  }
+
   const order = reference
     ? await prisma.order.findUnique({
         where: { reference },

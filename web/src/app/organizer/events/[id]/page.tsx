@@ -11,6 +11,9 @@ import EventStatusChip from "@/components/EventStatusChip";
 import SalesChart from "@/components/SalesChart";
 import StaffPanel from "@/components/StaffPanel";
 import StatTile from "@/components/StatTile";
+import PayEventFeeButton from "@/components/PayEventFeeButton";
+import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
+import { buyerPrice } from "@/lib/pricing";
 import TrackingLinksPanel from "@/components/TrackingLinksPanel";
 import { BanknoteIcon, CheckIcon, ChevronLeftIcon, PencilIcon, ScanIcon, TicketIcon, TrendingUpIcon } from "@/components/icons";
 
@@ -21,10 +24,10 @@ export default async function ManageEventPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; fee?: string }>;
 }) {
   const { id } = await params;
-  const { saved } = await searchParams;
+  const { saved, fee } = await searchParams;
   const { event } = await requireOwnEvent(id);
   const [tickets, paid, refunds, days, staff, links, linkSales] = await Promise.all([
     prisma.ticket.findMany({
@@ -40,7 +43,7 @@ export default async function ManageEventPage({
     prisma.order.groupBy({
       by: ["source"],
       where: { eventId: id, status: "PAID", source: { not: null } },
-      _sum: { quantity: true, amountKobo: true },
+      _sum: { quantity: true, amountKobo: true, feeKobo: true },
       _count: true,
     }),
   ]);
@@ -96,6 +99,21 @@ export default async function ManageEventPage({
             {event.cancelReason} · {refunds.toLocaleString()} order{refunds === 1 ? "" : "s"} refunded or being refunded.
           </p>
         )}
+        {fee === "paid" && event.status !== "UNPAID" && (
+          <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+            <span className="font-bold">Payment received. </span>Your event has been sent for review.
+          </p>
+        )}
+        {event.status === "UNPAID" && !cancelled && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            <p className="min-w-0 flex-1">
+              <span className="font-bold">{fee === "failed" ? "The payment didn't go through. " : "One step left. "}</span>
+              Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit. After you pay, an admin reviews your event; if it isn&apos;t
+              approved you can fix it and resubmit without paying again.
+            </p>
+            <PayEventFeeButton eventId={id} label={`Pay ${naira(FREE_EVENT_FEE_KOBO)} and submit`} />
+          </div>
+        )}
         {event.status === "PENDING" && (
           <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
             <span className="font-bold">Waiting for review. </span>
@@ -120,11 +138,11 @@ export default async function ManageEventPage({
           icon={<CheckIcon className="h-5 w-5" />}
           delay={70}
         />
-        <StatTile label="Ticket sales" value={money(gross)} hint={`${paid._count.toLocaleString()} paid orders`} icon={<BanknoteIcon className="h-5 w-5" />} delay={140} />
+        <StatTile label="Paid orders" value={paid._count.toLocaleString()} hint={gross !== earnings ? `buyers paid ${money(gross)} incl. service fees` : undefined} icon={<BanknoteIcon className="h-5 w-5" />} delay={140} />
         <StatTile
           label="Your earnings"
           value={money(earnings)}
-          hint={gross !== earnings ? `after Look4Event's ${money(gross - earnings)} fee` : "no fee taken"}
+          hint="the full price of every ticket sold"
           icon={<TrendingUpIcon className="h-5 w-5" />}
           delay={210}
         />
@@ -152,7 +170,7 @@ export default async function ManageEventPage({
             ...l,
             orders: bySource.get(l.code)?._count ?? 0,
             tickets: bySource.get(l.code)?._sum.quantity ?? 0,
-            revenueKobo: bySource.get(l.code)?._sum.amountKobo ?? 0,
+            revenueKobo: (bySource.get(l.code)?._sum.amountKobo ?? 0) - (bySource.get(l.code)?._sum.feeKobo ?? 0),
           }))}
         />
         <StaffPanel eventId={id} initial={staff} />
@@ -165,7 +183,10 @@ export default async function ManageEventPage({
             {event.ticketTypes.map((t) => (
               <tr key={t.id} className="border-b border-line last:border-0">
                 <td className="p-4 font-medium">{t.name}</td>
-                <td className="p-4">{naira(t.priceKobo)}</td>
+                <td className="p-4">
+                  {naira(t.priceKobo)}
+                  {t.priceKobo > 0 && <span className="block text-xs text-muted">buyers pay {naira(buyerPrice(t.priceKobo))}</span>}
+                </td>
                 <td className="p-4 text-right">
                   {t.sold} / {t.quantity} sold
                   {t.held > 0 && <span className="block text-xs text-muted">{t.held} being paid for now</span>}

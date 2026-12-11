@@ -31,10 +31,12 @@ export default async function OrganizerDashboard() {
   const revenue = await prisma.order.groupBy({
     by: ["eventId"],
     where: { status: "PAID", event: { organizerId: user.id } },
-    _sum: { amountKobo: true },
+    _sum: { amountKobo: true, feeKobo: true },
   });
-  const revenueBy = new Map(revenue.map((r) => [r.eventId, r._sum.amountKobo ?? 0]));
-  const totalRevenue = revenue.reduce((n, r) => n + (r._sum.amountKobo ?? 0), 0);
+  // The organizer's share: what buyers paid minus Look4Event's service fee.
+  const net = (r: (typeof revenue)[number]) => (r._sum.amountKobo ?? 0) - (r._sum.feeKobo ?? 0);
+  const revenueBy = new Map(revenue.map((r) => [r.eventId, net(r)]));
+  const totalRevenue = revenue.reduce((n, r) => n + net(r), 0);
   const totalSold = events.reduce((n, e) => n + e.ticketTypes.reduce((m, t) => m + t.sold, 0), 0);
   const totalIn = events.reduce((n, e) => n + e._count.tickets, 0);
   const upcoming = events.filter((e) => !hasEnded(e)).length;
@@ -66,7 +68,7 @@ export default async function OrganizerDashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatTile label="Events" value={events.length.toLocaleString()} icon={<CalendarIcon className="h-5 w-5" />} />
         <StatTile label="Tickets sold" value={totalSold.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} delay={60} />
-        <StatTile label="Ticket sales" value={money(totalRevenue)} icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
+        <StatTile label="Your earnings" value={money(totalRevenue)} icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
         <StatTile label="Checked in" value={totalIn.toLocaleString()} icon={<CircleCheckIcon className="h-5 w-5" />} delay={180} />
       </div>
 

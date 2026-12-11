@@ -21,16 +21,3 @@ export const SITE = {
   legalName: process.env.LEGAL_NAME?.trim() || "Look4Event",
 };
 
-/**
- * Look4Event's share of each paid ticket, in percent (e.g. 5 for 5%). The buyer pays the ticket price;
- * the fee comes out of the organizer's earnings. 0 (the default) means organizers keep everything.
- */
-export function platformFeePercent() {
-  const n = Number(process.env.PLATFORM_FEE_PERCENT ?? 0);
-  return Number.isFinite(n) && n >= 0 && n < 100 ? n : 0;
-}
-
-/** The fee on an order of `amountKobo`, rounded to whole kobo. */
-export function feeFor(amountKobo: number) {
-  return Math.round((amountKobo * platformFeePercent()) / 100);
-}

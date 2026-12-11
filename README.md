@@ -75,7 +75,6 @@ Demo accounts (password `password123`):
    | `CRON_SECRET` | A long random string. Protects the daily job (see below) |
    | `RESEND_API_KEY`, `EMAIL_FROM` | Email (strongly recommended; see [Email](#email)) |
    | `SUPPORT_EMAIL`, `SUPPORT_WHATSAPP`, `LEGAL_NAME` | Shown on the Help and legal pages |
-   | `PLATFORM_FEE_PERCENT` | Your cut of each paid ticket, e.g. `5`. Default `0` |
    | `BLOB_READ_WRITE_TOKEN` | Added for you when you create a Vercel Blob store (optional) |
    | `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` | Error reports (optional) |
 
@@ -119,23 +118,34 @@ Google-only accounts can add a password later on the Account page.
 Tickets are issued only after the payment is verified with Paystack, either on the redirect back
 (`/api/payments/verify`) or by the webhook. Issuing is idempotent, so both can fire safely.
 
+- **Fees** (set in `web/src/lib/pricing.ts`): buyers pay a **7% service fee** on top of each paid ticket, shown in
+  every price; the organizer keeps the full ticket price. An event where every ticket is free costs the organizer
+  **₦500** to submit (paid through Paystack, once per event; a rejected event can be resubmitted without paying again).
 - **Seat holds:** starting checkout holds the seats for 15 minutes, so two people can never pay for the last seat.
   If a payment arrives after its hold ran out and the seats are gone, it's refunded automatically.
 - **Limits:** each event has a per-account ticket limit (default 10, set by the organizer). Free tickets need a confirmed email
   (once email is set up), so one person can't grab them all with throwaway accounts.
 - **Refunds** go through the Paystack API: admins refund from **Admin → Orders**, and cancelling an event refunds every paid order.
   Orders show "Refund on its way" until Paystack's `refund.processed` webhook arrives.
-- **Payouts:** organizers add a bank account at **/organizer/payouts** (the account name is checked with the bank).
-  With Paystack on, that creates a Paystack subaccount and each sale is split automatically: the organizer gets the ticket
-  price minus `PLATFORM_FEE_PERCENT`. Otherwise **Admin → Payouts** shows what each organizer is owed; pay them by
-  transfer and record it there (they get an email).
+- **Withdrawals:** all ticket money lands in Look4Event's Paystack balance. Organizers add a bank account at
+  **/organizer/payouts** (the name is checked with the bank, and it's registered as a Paystack transfer recipient), then
+  withdraw for themselves: minimum ₦1,000, only money from events that have **ended** (so cancelled events can still be
+  refunded). Paystack sends it right away (organizers are told 24–48 hours); Look4Event pays the transfer fee. A new or
+  changed bank account can't receive withdrawals for 24 hours, and the organizer is emailed about every change and
+  withdrawal. Failed or reversed transfers put the money back; a daily check catches any missed webhook.
+  **Admin → Payouts** shows what's held, what's withdrawable and every withdrawal, and can record money sent outside the app.
+
+  Paystack setup for withdrawals (Settings → Preferences, and the webhook): Transfers enabled on the account, **OTP for
+  transfers turned off**, **Transfer approval off**, the webhook subscribed to the **Transfer** events (success, failed,
+  reversed), and enough money in the Paystack balance (Paystack settles card payments to the balance only if the
+  settlement setting keeps them there, rather than paying them out to your bank).
 
 ## Email
 
 Set `RESEND_API_KEY` (from [resend.com](https://resend.com)) and `EMAIL_FROM` on a domain you've verified there.
 Emails sent: confirm your email, password reset, receipts with ticket links, ticket transfers, door-staff invitations,
 event changes and cancellations, refunds, application and event review results, new events from organizers you follow,
-help-request copies to `SUPPORT_EMAIL`, payout notices and day-before reminders.
+help-request copies to `SUPPORT_EMAIL`, payout and withdrawal notices, bank-account changes and day-before reminders.
 
 Without a key, emails are printed in the server log, and email confirmation isn't required (there'd be no way to confirm).
 
@@ -212,6 +222,8 @@ Login and signup return a `token`. Send it as `Authorization: Bearer <token>`. T
 | GET / POST / DELETE | /api/organizer/events/:id/staff | organizer | door staff: `{email}`; DELETE `?userId=` |
 | GET / POST / DELETE | /api/organizer/events/:id/links | organizer | tracking links: `{label}`; DELETE `?linkId=` |
 | GET / PUT | /api/organizer/payout-account | organizer | `{bankCode,accountNumber,lookupOnly?}`; banks from GET /api/banks |
+| GET / POST | /api/organizer/withdrawals | organizer | balance and history; withdraw `{amountNaira}` |
+| POST | /api/organizer/events/:id/activate | organizer | start the ₦500 free-event fee payment |
 | POST   | /api/support                 | anyone    | `{name,email,topic,reference?,message}`             |
 | GET    | /api/organizer-applications  | logged in | my latest application                                |
 | POST   | /api/organizer-applications  | logged in | `{orgName,phone,eventTypes,socialHandle?,message?}`  |

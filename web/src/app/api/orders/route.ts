@@ -60,7 +60,6 @@ export async function POST(req: Request) {
           reference: order.reference,
           callbackUrl: `${appUrl}/api/payments/verify`,
           metadata: { orderId: order.id, event: event.title, ticket: ticketType.name, quantity },
-          split: order.subaccountCode ? { subaccountCode: order.subaccountCode, feeKobo: order.feeKobo } : undefined,
         });
         return NextResponse.json({ redirectUrl: tx.authorization_url, reference: order.reference });
       } catch (err) {

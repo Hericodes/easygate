@@ -3,7 +3,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { listBanks, paystackEnabled, resolveAccount, upsertSubaccount } from "@/lib/paystack";
+import { createTransferRecipient, listBanks, paystackEnabled, resolveAccount } from "@/lib/paystack";
+import { later } from "@/lib/later";
+import { sendPayoutAccountChanged } from "@/lib/notify";
+import { ACCOUNT_HOLD_HOURS } from "@/lib/withdrawals";
 import { audit } from "@/lib/audit";
 import { enforce } from "@/lib/rate-limit";
 
@@ -23,8 +26,9 @@ const schema = z.object({
 });
 
 /**
- * Looks up or saves the payout account. Saving checks the account name with the bank, and with Paystack
- * set up creates a subaccount so each ticket sale is split automatically (the organizer is paid by Paystack).
+ * Looks up or saves the payout account. Saving checks the account name with the bank and, with Paystack
+ * set up, registers it as a transfer recipient so withdrawals can be sent there. A changed account
+ * can't receive withdrawals for 24 hours, and the organizer is emailed about the change.
  */
 export async function PUT(req: Request) {
   try {
@@ -44,26 +48,35 @@ export async function PUT(req: Request) {
     if (lookupOnly) return NextResponse.json({ accountName });
 
     const existing = await prisma.payoutAccount.findUnique({ where: { userId: user.id } });
-    let subaccountCode = existing?.subaccountCode ?? null;
+    const same = existing && existing.bankCode === bankCode && existing.accountNumber === accountNumber && (existing.recipientCode || !paystackEnabled());
+    if (same) return NextResponse.json({ account: existing });
+
+    let recipientCode: string | null = null;
     if (paystackEnabled()) {
       try {
-        subaccountCode = await upsertSubaccount({
-          existingCode: subaccountCode,
-          businessName: user.name,
-          bankCode,
-          accountNumber,
-          email: user.email,
-        });
+        recipientCode = await createTransferRecipient({ name: accountName, accountNumber, bankCode });
       } catch (err) {
-        console.error("Paystack subaccount failed", err);
-        return jsonError("Paystack couldn't set up payouts to this account. Check the details, or try again later.", 502);
+        console.error("Paystack transfer recipient failed", err);
+        return jsonError("Paystack couldn't set up withdrawals to this account. Check the details, or try again later.", 502);
       }
     }
+    // A new or changed account restarts the 24-hour hold (via updatedAt). Re-saving the same account only to
+    // set up withdrawals keeps its old updatedAt, so it isn't held. subaccountCode is cleared: no more splits.
+    const unchanged = existing && existing.bankCode === bankCode && existing.accountNumber === accountNumber;
     const account = await prisma.payoutAccount.upsert({
       where: { userId: user.id },
-      create: { userId: user.id, bankCode, bankName: bank.name, accountNumber, accountName, subaccountCode },
-      update: { bankCode, bankName: bank.name, accountNumber, accountName, subaccountCode },
+      create: { userId: user.id, bankCode, bankName: bank.name, accountNumber, accountName, recipientCode },
+      update: {
+        bankCode,
+        bankName: bank.name,
+        accountNumber,
+        accountName,
+        recipientCode,
+        subaccountCode: null,
+        ...(unchanged ? { updatedAt: existing.updatedAt } : {}),
+      },
     });
+    if (!unchanged) later(() => sendPayoutAccountChanged(user.id, ACCOUNT_HOLD_HOURS));
     await audit({
       actorId: user.id,
       action: "PAYOUT_ACCOUNT_SAVED",

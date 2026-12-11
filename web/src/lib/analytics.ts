@@ -4,14 +4,14 @@ import type { SalesDay } from "@/components/SalesChart";
 const MAX_DAYS = 45;
 
 /**
- * Tickets and revenue per day (Lagos calendar days) for an event's paid orders, with empty days
+ * Tickets and the organizer's earnings (without the service fee) per day (Lagos calendar days) for an event's paid orders, with empty days
  * filled in, from the first sale to today (or the event's end), at most the last 45 days.
  */
 export async function dailySales(eventId: string): Promise<SalesDay[]> {
   const rows = await prisma.$queryRaw<{ day: string; tickets: number; revenue: number }[]>`
     SELECT to_char(("paidAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') AS day,
            SUM("quantity")::int AS tickets,
-           SUM("amountKobo")::int AS revenue
+           SUM("amountKobo" - "feeKobo")::int AS revenue
     FROM "Order"
     WHERE "eventId" = ${eventId} AND "status" = 'PAID' AND "paidAt" IS NOT NULL
     GROUP BY 1 ORDER BY 1`;

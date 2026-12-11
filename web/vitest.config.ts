@@ -22,7 +22,6 @@ export default defineConfig({
       RESEND_API_KEY: "",
       BLOB_READ_WRITE_TOKEN: "",
       SENTRY_DSN: "",
-      PLATFORM_FEE_PERCENT: "0",
       AUTH_SECRET: "test-secret-test-secret-test-secret",
     },
   },

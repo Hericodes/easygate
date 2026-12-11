@@ -5,10 +5,17 @@ import { useEffect, useState } from "react";
 import { CheckIcon } from "./icons";
 
 type Bank = { name: string; code: string };
-type Account = { bankCode: string; bankName: string; accountNumber: string; accountName: string; subaccountCode: string | null };
+type Account = { bankCode: string; bankName: string; accountNumber: string; accountName: string };
 
-/** Choose the bank account earnings are paid to. The account name is looked up from the bank before saving. */
-export default function PayoutAccountForm({ initial, paystack }: { initial: Account | null; paystack: boolean }) {
+/** Choose the bank account withdrawals are sent to. The account name is looked up from the bank before saving. */
+export default function PayoutAccountForm({
+  initial,
+  holdUntil,
+}: {
+  initial: Account | null;
+  /** Set while a new or changed account is in its 24-hour security wait (formatted, Lagos time). */
+  holdUntil?: string | null;
+}) {
   const router = useRouter();
   const [editing, setEditing] = useState(!initial);
   const [banks, setBanks] = useState<Bank[]>([]);
@@ -72,9 +79,13 @@ export default function PayoutAccountForm({ initial, paystack }: { initial: Acco
           <p className="text-sm text-muted">
             {initial.bankName} · ••••{initial.accountNumber.slice(-4)}
           </p>
-          {initial.subaccountCode && (
+          {holdUntil ? (
+            <p className="mt-1 text-xs font-semibold text-amber-700">
+              New account: for your security, withdrawals to it start {holdUntil}.
+            </p>
+          ) : (
             <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-accent">
-              <CheckIcon className="h-3.5 w-3.5" /> Paystack pays your share of each sale straight to this account
+              <CheckIcon className="h-3.5 w-3.5" /> Withdrawals are sent to this account
             </p>
           )}
         </div>
@@ -120,10 +131,8 @@ export default function PayoutAccountForm({ initial, paystack }: { initial: Acco
       )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <p className="text-xs text-muted">
-        {paystack
-          ? "Once saved, Paystack sends your share of each ticket sale to this account automatically (usually the next working day)."
-          : "Look4Event pays your earnings to this account by bank transfer."}{" "}
-        It must be in your name or your organization&apos;s.
+        Withdrawals are sent here. It must be in your name or your organization&apos;s. For your security, a new or changed
+        account can receive withdrawals after 24 hours, and we email you about the change.
       </p>
       <div className="flex gap-2">
         <button disabled={loading || !name} className="btn-primary">

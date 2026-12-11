@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isAllFree } from "@/lib/pricing";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
@@ -39,6 +40,9 @@ export async function POST(req: Request) {
     }
     const campus = data.campus && isCampus(data.campus) ? data.campus : (isCampus(user.campus) ? user.campus : DEFAULT_CAMPUS);
     const admin = isAdmin(user);
+    const ticketTypes = data.ticketTypes.map((t) => ({ name: t.name, priceKobo: toKobo(t.priceNaira), quantity: t.quantity }));
+    // An all-free event waits for the organizer's N500 submission fee before it's reviewed (admins don't pay).
+    const needsActivation = !admin && isAllFree(ticketTypes);
 
     const event = await prisma.event.create({
       data: {
@@ -53,18 +57,16 @@ export async function POST(req: Request) {
         imageUrl: data.imageUrl || null,
         maxPerUser: data.maxPerUser ?? 10,
         organizerId: user.id,
-        status: admin ? "APPROVED" : "PENDING",
+        status: admin ? "APPROVED" : needsActivation ? "UNPAID" : "PENDING",
         reviewedAt: admin ? new Date() : null,
-        ticketTypes: {
-          create: data.ticketTypes.map((t) => ({ name: t.name, priceKobo: toKobo(t.priceNaira), quantity: t.quantity })),
-        },
+        ticketTypes: { create: ticketTypes },
       },
     });
     if (admin) {
       await audit({ actorId: user.id, action: "EVENT_PUBLISHED", targetType: "EVENT", targetId: event.id, summary: `Published ${event.title} (admin, no review)` });
       later(() => sendEventReviewed(event.id));
     }
-    return NextResponse.json({ event });
+    return NextResponse.json({ event, needsActivation });
   } catch (err) {
     return handleError(err);
   }

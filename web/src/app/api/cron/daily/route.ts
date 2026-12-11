@@ -3,6 +3,7 @@ import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/db";
 import { expireStaleHolds } from "@/lib/tickets";
 import { retryPendingRefunds } from "@/lib/event-manage";
+import { reconcileWithdrawals } from "@/lib/withdrawals";
 import { layout, sendEmail } from "@/lib/email";
 import { dateParts } from "@/lib/format";
 
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
 
   await step("expiredHolds", () => expireStaleHolds());
   await step("refunds", () => retryPendingRefunds(40));
+  await step("withdrawals", () => reconcileWithdrawals(50));
   await step("rateLimitRowsCleared", async () => (await prisma.rateLimit.deleteMany({ where: { resetAt: { lt: new Date() } } })).count);
   await step("oldLinksCleared", async () =>
     (await prisma.authToken.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 7 * 864e5) } } })).count,

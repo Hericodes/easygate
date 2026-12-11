@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { releaseOrder } from "@/lib/tickets";
 import { confirmPayment } from "@/lib/payments";
 import { verifyTransaction } from "@/lib/paystack";
+import { confirmActivation, failActivation, isActivationReference } from "@/lib/activation";
 
 /** Paystack redirects the buyer here after checkout (?reference=...). */
 export async function GET(req: Request) {
@@ -12,6 +13,21 @@ export async function GET(req: Request) {
   if (!reference) return back("/tickets?error=missing-reference");
 
   try {
+    if (isActivationReference(reference)) {
+      // The N500 free-event fee: back to the event's dashboard page.
+      const activation = await prisma.eventActivation.findUnique({ where: { reference } });
+      if (!activation) return back("/organizer?error=payment-not-found");
+      const page = `/organizer/events/${activation.eventId}`;
+      if (activation.status === "PAID") return back(`${page}?fee=paid`);
+      const tx = await verifyTransaction(reference);
+      if (tx.status !== "success") {
+        await failActivation(reference);
+        return back(`${page}?fee=failed`);
+      }
+      const result = await confirmActivation(reference, tx.amount);
+      return back(`${page}?fee=${result.ok ? "paid" : "failed"}`);
+    }
+
     const order = await prisma.order.findUnique({ where: { reference } });
     if (!order) return back("/tickets?error=order-not-found");
     if (order.status === "PAID") return back(`/tickets?ref=${reference}`);

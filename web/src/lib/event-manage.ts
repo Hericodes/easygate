@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { isAllFree } from "./pricing";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { isAdmin, type SessionUser } from "./auth";
@@ -62,6 +63,11 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   const removed = event.ticketTypes.filter((t) => !keep.has(t.id));
 
   const admin = isAdmin(user);
+  // The N500 free-event fee: needed when an unpaid-for event ends up with only free tickets.
+  // Events that were free before the fee existed (or were already free) aren't charged for an edit.
+  const nowFree = isAllFree(data.ticketTypes.map((t) => ({ priceKobo: toKobo(t.priceNaira) })));
+  const becameFree = nowFree && !isAllFree(event.ticketTypes);
+  const needsFee = !admin && !event.activationPaidAt && (event.status === "UNPAID" ? nowFree : becameFree);
   await prisma.$transaction(async (tx) => {
     for (const t of removed) {
       const orders = await tx.order.count({ where: { ticketTypeId: t.id } });
@@ -103,11 +109,15 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         imageUrl: data.imageUrl || null,
         ...(data.campus && isCampus(data.campus) ? { campus: data.campus } : {}),
         ...(data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),
-        ...(event.status === "REJECTED" && !admin
-          ? { status: "PENDING", reviewNote: null, reviewedAt: null } // fixed and sent back for review
-          : event.status === "APPROVED" && !admin
-            ? { editedAt: new Date() }
-            : {}),
+        ...(needsFee
+          ? { status: "UNPAID" } // hidden until the free-event fee is paid
+          : event.status === "UNPAID"
+            ? { status: "PENDING" } // now has paid tickets, so no fee: straight to review
+            : event.status === "REJECTED" && !admin
+              ? { status: "PENDING", reviewNote: null, reviewedAt: null } // fixed and sent back for review
+              : event.status === "APPROVED" && !admin
+                ? { editedAt: new Date() }
+                : {}),
       } satisfies Prisma.EventUpdateInput,
     });
   });

@@ -10,6 +10,7 @@ import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
 import { absoluteUrl, API_URL, MAX_PER_ORDER } from "../../lib/config";
 import { eventDate, hasEnded, naira, plural, ticketsLeft } from "../../lib/format";
+import { buyerPrice, ticketFee } from "../../lib/pricing";
 import type { TicketType } from "../../lib/types";
 import { categoryMeta, colors, fonts, radius, space } from "../../theme";
 
@@ -207,9 +208,10 @@ export default function EventScreen() {
           {buyError ? <Notice tone="danger">{buyError}</Notice> : null}
           <View style={styles.buyRow}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 18 }}>{ticket.priceKobo === 0 ? "Free" : naira(ticket.priceKobo * qty)}</Text>
+              <Text style={{ fontFamily: fonts.bold, fontSize: 18 }}>{ticket.priceKobo === 0 ? "Free" : naira(buyerPrice(ticket.priceKobo) * qty)}</Text>
               <Muted style={{ fontSize: 13 }}>
                 {plural(qty, ticket.name + " ticket")}
+                {ticket.priceKobo > 0 ? ` · incl. ${naira(ticketFee(ticket.priceKobo) * qty)} service fee` : ""}
               </Muted>
             </View>
             <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
@@ -250,7 +252,7 @@ function TicketOption({ ticket, selected, onSelect }: { ticket: TicketType; sele
           {soldOut ? "Sold out" : left <= 20 ? `Only ${left} left` : `${left} available`}
         </Muted>
       </View>
-      <Text style={{ fontFamily: fonts.bold, fontSize: 16 }}>{naira(ticket.priceKobo)}</Text>
+      <Text style={{ fontFamily: fonts.bold, fontSize: 16 }}>{naira(buyerPrice(ticket.priceKobo))}</Text>
       <Ionicons
         name={selected ? "radio-button-on" : "radio-button-off"}
         size={22}

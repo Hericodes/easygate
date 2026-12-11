@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LockIcon, TicketIcon } from "./icons";
 import { naira, ticketsLeft } from "@/lib/format";
+import { buyerPrice, ticketFee } from "@/lib/pricing";
 
 type Option = { id: string; name: string; priceKobo: number; quantity: number; sold: number; held: number };
 
@@ -48,7 +49,10 @@ export default function TicketOptions({
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <p className="font-display text-lg font-semibold text-ink">{naira(t.priceKobo)}</p>
+                  <div className="text-right">
+                    <p className="font-display text-lg font-semibold text-ink">{naira(buyerPrice(t.priceKobo))}</p>
+                    {t.priceKobo > 0 && <p className="text-[11px] text-muted">incl. {naira(ticketFee(t.priceKobo))} fee</p>}
+                  </div>
                   {!soldOut && (
                     <Link href={href} className="btn-primary h-8 rounded-lg px-4 text-xs">
                       Select

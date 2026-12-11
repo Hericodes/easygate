@@ -289,3 +289,47 @@ export async function sendPayoutRecorded(payoutId: string) {
   });
   await sendEmail({ to: p.organizer.email, subject: `Payout sent: ${money(p.amountKobo)}`, html, text });
 }
+
+/** A withdrawal was sent, arrived, or failed. Also tells the organizer if they didn't make it (stolen login). */
+export async function sendWithdrawalUpdate(payoutId: string) {
+  const p = await prisma.payout.findUnique({ where: { id: payoutId }, include: { organizer: { select: { email: true, name: true } } } });
+  if (!p || p.kind !== "WITHDRAWAL") return;
+  const first = p.organizer.name.split(" ")[0];
+  const amount = money(p.amountKobo);
+  const [subject, heading, para] =
+    p.status === "SUCCESS"
+      ? [`Withdrawal sent: ${amount}`, `${amount} is on its way to your bank`, `Hi ${first}, Paystack has sent your withdrawal. Most banks show it within minutes; some take up to 24–48 hours.`]
+      : p.status === "PENDING"
+        ? [`Withdrawal started: ${amount}`, `Your withdrawal of ${amount} is being sent`, `Hi ${first}, you'll receive your payment within 24–48 hours.`]
+        : [`Withdrawal didn't go through: ${amount}`, `Your withdrawal of ${amount} didn't go through`, `Hi ${first}, the money is back in your Look4Event balance, so you can try again. ${p.failureReason ? `Reason: ${p.failureReason}.` : ""}`];
+  const { html, text } = layout({
+    heading,
+    paragraphs: [para, "If you didn't ask for this withdrawal, change your password now and contact Look4Event support."],
+    details: [
+      ["Amount", amount],
+      ...(p.note ? [["Account", p.note.replace(/^To /, "")] as [string, string]] : []),
+    ],
+    button: { label: "See your earnings", href: "/organizer/payouts" },
+  });
+  await sendEmail({ to: p.organizer.email, subject, html, text });
+}
+
+/** The payout bank account was added or changed (withdrawals to it start after the 24-hour hold). */
+export async function sendPayoutAccountChanged(userId: string, holdHours: number) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: { payoutAccount: true } });
+  const a = user?.payoutAccount;
+  if (!user || !a) return;
+  const { html, text } = layout({
+    heading: "Your payout bank account was changed",
+    paragraphs: [
+      `Hi ${user.name.split(" ")[0]}, withdrawals will now go to the account below. For your security, it can receive withdrawals after ${holdHours} hours.`,
+      "If you didn't make this change, change your password now and contact Look4Event support straight away.",
+    ],
+    details: [
+      ["Bank", a.bankName],
+      ["Account", `••••${a.accountNumber.slice(-4)} (${a.accountName})`],
+    ],
+    button: { label: "Check your payout settings", href: "/organizer/payouts" },
+  });
+  await sendEmail({ to: user.email, subject: "Your payout bank account was changed", html, text });
+}

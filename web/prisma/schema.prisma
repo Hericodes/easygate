@@ -26,23 +26,24 @@ model User {
   sessionVersion  Int       @default(0)
   createdAt       DateTime  @default(now())
 
-  events          Event[]                @relation("OrganizerEvents")
-  orders          Order[]
-  tickets         Ticket[]
-  applications    OrganizerApplication[]
-  images          Image[]
-  authTokens      AuthToken[]
-  savedEvents     SavedEvent[]
-  following       Follow[]               @relation("Follower")
-  followers       Follow[]               @relation("Followed")
-  staffOf         EventStaff[]
-  payoutAccount   PayoutAccount?
-  payouts         Payout[]               @relation("PayoutOrganizer")
-  payoutsRecorded Payout[]               @relation("PayoutRecorder")
-  auditLogs       AuditLog[]
-  supportRequests SupportRequest[]
-  transfersSent   TicketTransfer[]       @relation("TransferFrom")
-  transfersGot    TicketTransfer[]       @relation("TransferTo")
+  events           Event[]                @relation("OrganizerEvents")
+  orders           Order[]
+  tickets          Ticket[]
+  applications     OrganizerApplication[]
+  images           Image[]
+  authTokens       AuthToken[]
+  savedEvents      SavedEvent[]
+  following        Follow[]               @relation("Follower")
+  followers        Follow[]               @relation("Followed")
+  staffOf          EventStaff[]
+  payoutAccount    PayoutAccount?
+  eventActivations EventActivation[]
+  payouts          Payout[]               @relation("PayoutOrganizer")
+  payoutsRecorded  Payout[]               @relation("PayoutRecorder")
+  auditLogs        AuditLog[]
+  supportRequests  SupportRequest[]
+  transfersSent    TicketTransfer[]       @relation("TransferFrom")
+  transfersGot     TicketTransfer[]       @relation("TransferTo")
 }
 
 // One-time links we email: confirming an email address, or resetting a password.
@@ -109,34 +110,38 @@ model OrganizerApplication {
 }
 
 model Event {
-  id           String    @id @default(cuid())
-  slug         String    @unique
-  title        String
-  description  String
-  category     String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
-  campus       String
-  venue        String
-  startsAt     DateTime
-  endsAt       DateTime?
-  imageUrl     String? // flyer: /api/images/<id> (older events may have an outside link)
-  published    Boolean   @default(true)
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  title            String
+  description      String
+  category         String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
+  campus           String
+  venue            String
+  startsAt         DateTime
+  endsAt           DateTime?
+  imageUrl         String? // flyer: /api/images/<id> (older events may have an outside link)
+  published        Boolean   @default(true)
   // New events wait for an admin: PENDING | APPROVED | REJECTED. Only APPROVED events are public.
-  status       String    @default("PENDING")
-  reviewNote   String?
-  reviewedAt   DateTime?
+  // UNPAID: an all-free event waiting for the organizer's N500 submission fee (then PENDING).
+  status           String    @default("PENDING")
+  reviewNote       String?
+  reviewedAt       DateTime?
   // Most tickets one account can hold for this event, across all its ticket types.
-  maxPerUser   Int       @default(10)
+  maxPerUser       Int       @default(10)
   // Set when the organizer changes the event after an admin approved it (admins can re-check it).
-  editedAt     DateTime?
+  editedAt         DateTime?
   // A cancelled event stays visible with a notice, sells nothing, and its orders are refunded.
-  cancelledAt  DateTime?
-  cancelReason String?
-  createdAt    DateTime  @default(now())
+  cancelledAt      DateTime?
+  cancelReason     String?
+  // When the N500 free-event fee was paid. It belongs to the event, so a rejected event can be resubmitted free.
+  activationPaidAt DateTime?
+  createdAt        DateTime  @default(now())
 
   organizerId String
   organizer   User   @relation("OrganizerEvents", fields: [organizerId], references: [id])
 
   ticketTypes   TicketType[]
+  activations   EventActivation[]
   orders        Order[]
   tickets       Ticket[]
   staff         EventStaff[]
@@ -297,7 +302,8 @@ model PayoutAccount {
   bankName       String
   accountNumber  String
   accountName    String
-  subaccountCode String?
+  subaccountCode String? // old automatic split (no longer used for new sales)
+  recipientCode  String? // Paystack transfer recipient (RCP_...), where withdrawals are sent
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -313,12 +319,23 @@ model Payout {
   note       String?
   createdAt  DateTime @default(now())
 
+  // MANUAL: an admin paid the organizer and recorded it. WITHDRAWAL: the organizer withdrew; Paystack sent it.
+  kind              String    @default("MANUAL")
+  // MANUAL payouts are SUCCESS. Withdrawals: PENDING (sent, not confirmed) | SUCCESS | FAILED | REVERSED.
+  // FAILED and REVERSED don't count, so that money is available to withdraw again.
+  status            String    @default("SUCCESS")
+  transferReference String?   @unique // our reference for the Paystack transfer
+  transferCode      String? // Paystack's TRF_...
+  failureReason     String?
+  completedAt       DateTime?
+
   organizerId  String
-  organizer    User   @relation("PayoutOrganizer", fields: [organizerId], references: [id])
-  recordedById String
-  recordedBy   User   @relation("PayoutRecorder", fields: [recordedById], references: [id])
+  organizer    User    @relation("PayoutOrganizer", fields: [organizerId], references: [id])
+  recordedById String? // the admin, for MANUAL payouts
+  recordedBy   User?   @relation("PayoutRecorder", fields: [recordedById], references: [id])
 
   @@index([organizerId])
+  @@index([status, createdAt])
 }
 
 // Who did what in the admin area (and other actions that move money or change access).
@@ -354,4 +371,22 @@ model SupportRequest {
   user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+}
+
+// Payments of the N500 fee to submit a free event (one per attempt; PAID once Paystack confirms).
+model EventActivation {
+  id         String    @id @default(cuid())
+  reference  String    @unique
+  amountKobo Int
+  status     String    @default("PENDING") // PENDING | PAID | FAILED
+  paidAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id])
+  userId  String
+  user    User   @relation(fields: [userId], references: [id])
+
+  @@index([eventId])
+  @@index([status, paidAt])
 }

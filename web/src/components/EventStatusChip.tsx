@@ -1,4 +1,4 @@
-/** An event's review/lifecycle status: Pending review · Not approved · Cancelled · Live · Ended (· Edited). */
+/** An event's review/lifecycle status: Awaiting fee · Pending review · Not approved · Cancelled · Live · Ended (· Edited). */
 export default function EventStatusChip({
   status,
   ended,
@@ -13,7 +13,9 @@ export default function EventStatusChip({
 }) {
   const [cls, label] = cancelled
     ? ["bg-red-50 text-red-700", "Cancelled"]
-    : status === "PENDING"
+    : status === "UNPAID"
+      ? ["bg-amber-50 text-amber-700", "Awaiting ₦500 fee"]
+      : status === "PENDING"
       ? ["bg-amber-50 text-amber-700", "Pending review"]
       : status === "REJECTED"
         ? ["bg-red-50 text-red-700", "Not approved"]

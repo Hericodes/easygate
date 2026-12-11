@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckIcon, ClockIcon, LockIcon, MinusIcon, PlusIcon, QrIcon, SmartphoneIcon, TicketIcon } from "./icons";
 import { money, naira } from "@/lib/format";
+import { buyerPrice, SERVICE_FEE_PERCENT, ticketFee } from "@/lib/pricing";
 
 type TT = { id: string; name: string; priceKobo: number; left: number };
 
@@ -29,7 +30,9 @@ export default function CheckoutForm({
   const tt = ticketTypes.find((t) => t.id === typeId) ?? ticketTypes[0];
   const maxQty = Math.max(1, Math.min(10, tt.left, allowance));
   const subtotal = tt.priceKobo * qty;
-  const free = subtotal === 0;
+  const fee = ticketFee(tt.priceKobo) * qty;
+  const total = subtotal + fee;
+  const free = total === 0;
 
   async function pay() {
     setError("");
@@ -87,7 +90,7 @@ export default function CheckoutForm({
                       {soldOut ? "Sold out" : t.left <= 20 ? `Only ${t.left} left` : `${t.left.toLocaleString()} available`}
                     </span>
                   </span>
-                  <span className="font-extrabold text-ink">{naira(t.priceKobo)}</span>
+                  <span className="font-extrabold text-ink">{naira(buyerPrice(t.priceKobo))}</span>
                 </label>
               );
             })}
@@ -139,13 +142,13 @@ export default function CheckoutForm({
                 <dd className="font-semibold text-ink">{money(subtotal)}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Service fee</dt>
-                <dd className="font-semibold text-emerald-600">Free</dd>
+                <dt className="text-muted">Service fee{fee > 0 ? ` (${SERVICE_FEE_PERCENT}%)` : ""}</dt>
+                {fee > 0 ? <dd className="font-semibold text-ink">{money(fee)}</dd> : <dd className="font-semibold text-emerald-600">Free</dd>}
               </div>
               <div className="flex items-end justify-between gap-3 border-t border-dashed border-line pt-4">
                 <dt className="font-bold text-ink">Total</dt>
-                <dd key={subtotal} className="animate-pop text-2xl font-extrabold tracking-tight text-ink">
-                  {money(subtotal)}
+                <dd key={total} className="animate-pop text-2xl font-extrabold tracking-tight text-ink">
+                  {money(total)}
                 </dd>
               </div>
             </dl>
@@ -164,7 +167,7 @@ export default function CheckoutForm({
                 </>
               ) : (
                 <>
-                  <LockIcon className="h-4 w-4" /> Pay {money(subtotal)} with Paystack
+                  <LockIcon className="h-4 w-4" /> Pay {money(total)} with Paystack
                 </>
               )}
             </button>

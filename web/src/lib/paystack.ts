@@ -25,8 +25,6 @@ export function initializeTransaction(input: {
   reference: string;
   callbackUrl: string;
   metadata?: Record<string, unknown>;
-  /** Split: send the organizer's share straight to their subaccount; `feeKobo` stays with Look4Event. */
-  split?: { subaccountCode: string; feeKobo: number };
 }) {
   return call<{ authorization_url: string; reference: string }>("/transaction/initialize", {
     method: "POST",
@@ -36,15 +34,6 @@ export function initializeTransaction(input: {
       reference: input.reference,
       callback_url: input.callbackUrl,
       metadata: input.metadata,
-      ...(input.split
-        ? {
-            subaccount: input.split.subaccountCode,
-            // A flat amount for the main account; overrides the subaccount's percentage.
-            transaction_charge: input.split.feeKobo,
-            // Look4Event pays Paystack's processing fee, so the organizer gets exactly price - fee.
-            bearer: "account",
-          }
-        : {}),
     }),
   });
 }
@@ -85,26 +74,45 @@ export async function resolveAccount(accountNumber: string, bankCode: string): P
   return data.account_name;
 }
 
-/** Creates (or updates) the organizer's Paystack subaccount. Returns its code. */
-export async function upsertSubaccount(input: {
-  existingCode?: string | null;
-  businessName: string;
-  bankCode: string;
-  accountNumber: string;
-  email: string;
-}) {
-  const body = JSON.stringify({
-    business_name: input.businessName.slice(0, 100),
-    settlement_bank: input.bankCode,
-    account_number: input.accountNumber,
-    // Overridden per sale by transaction_charge; this only applies if a sale doesn't set one.
-    percentage_charge: 0,
-    primary_contact_email: input.email,
+/** Registers a bank account Paystack can send transfers to. Returns its recipient code (RCP_...). */
+export async function createTransferRecipient(input: { name: string; accountNumber: string; bankCode: string }) {
+  const data = await call<{ recipient_code: string }>("/transferrecipient", {
+    method: "POST",
+    body: JSON.stringify({
+      type: "nuban",
+      name: input.name.slice(0, 100),
+      account_number: input.accountNumber,
+      bank_code: input.bankCode,
+      currency: "NGN",
+    }),
   });
-  const data = input.existingCode
-    ? await call<{ subaccount_code: string }>(`/subaccount/${encodeURIComponent(input.existingCode)}`, { method: "PUT", body })
-    : await call<{ subaccount_code: string }>("/subaccount", { method: "POST", body });
-  return data.subaccount_code ?? input.existingCode!;
+  return data.recipient_code;
+}
+
+export type TransferResult = { transfer_code: string; status: string; reference: string };
+
+/**
+ * Sends money from the Look4Event Paystack balance to a recipient. `status` comes back as "success",
+ * "pending" or "received" (final result arrives by webhook), or "otp" if the Paystack account still
+ * asks for an OTP on transfers (turn that off for automatic withdrawals).
+ */
+export function initiateTransfer(input: { amountKobo: number; recipientCode: string; reference: string; reason: string }) {
+  return call<TransferResult>("/transfer", {
+    method: "POST",
+    body: JSON.stringify({
+      source: "balance",
+      amount: input.amountKobo,
+      recipient: input.recipientCode,
+      reference: input.reference,
+      reason: input.reason.slice(0, 100),
+      currency: "NGN",
+    }),
+  });
+}
+
+/** A transfer's current status, for withdrawals whose webhook never arrived. */
+export function verifyTransfer(reference: string) {
+  return call<{ status: string; reason?: string; transfer_code?: string }>(`/transfer/verify/${encodeURIComponent(reference)}`);
 }
 
 /** How far a webhook's signing time may be from ours (Paystack's recommendation), so old events can't be replayed. */
