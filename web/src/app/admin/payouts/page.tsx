@@ -11,8 +11,8 @@ import { BanknoteIcon, CalendarIcon, LandmarkIcon, TrendingUpIcon } from "@/comp
 export const dynamic = "force-dynamic";
 
 const STATUS: Record<string, { label: string; cls: string }> = {
-  PENDING: { label: "On its way", cls: "bg-amber-50 text-amber-700" },
-  SUCCESS: { label: "Sent", cls: "bg-emerald-50 text-emerald-700" },
+  PENDING: { label: "Processing", cls: "bg-amber-50 text-amber-700" },
+  SUCCESS: { label: "Paid", cls: "bg-emerald-50 text-emerald-700" },
   FAILED: { label: "Failed", cls: "bg-red-50 text-red-700" },
   REVERSED: { label: "Reversed", cls: "bg-red-50 text-red-700" },
 };
@@ -49,7 +49,7 @@ export default async function AdminPayouts() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Held for organizers" value={money(held)} hint="Keep this much in the Paystack balance" icon={<LandmarkIcon className="h-5 w-5" />} />
         <StatTile label="Withdrawable now" value={money(available)} hint="From events that have ended" icon={<CalendarIcon className="h-5 w-5" />} delay={60} />
-        <StatTile label="Withdrawals on the way" value={money(pending)} hint="Waiting for Paystack" icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
+        <StatTile label="Withdrawals processing" value={money(pending)} hint="Waiting for Paystack to confirm" icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
         <StatTile
           label="Look4Event fees"
           value={money(fees + (eventFees._sum.amountKobo ?? 0))}

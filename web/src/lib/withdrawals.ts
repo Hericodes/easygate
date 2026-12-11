@@ -8,6 +8,9 @@ import { initiateTransfer, paystackEnabled, verifyTransfer } from "./paystack";
 import { later } from "./later";
 import { sendWithdrawalUpdate } from "./notify";
 import { money } from "./format";
+import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS } from "./pricing";
+
+export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
 
 /**
  * Organizer withdrawals, sent automatically through Paystack Transfers from Look4Event's Paystack balance.
@@ -16,7 +19,6 @@ import { money } from "./format";
  * organizer is emailed about every withdrawal.
  */
 
-export const MIN_WITHDRAWAL_KOBO = 1_000_00;
 export const ACCOUNT_HOLD_HOURS = 24;
 
 /** When a recently changed payout account may first receive a withdrawal, or null if it already can. */
@@ -77,8 +79,9 @@ export async function requestWithdrawal(user: { id: string; name: string }, amou
         reason: `Look4Event earnings for ${user.name}`,
       });
       transferCode = t.transfer_code;
-      if (t.status === "success") status = "SUCCESS";
-      else if (!ON_THE_WAY.has(t.status)) [status, failureReason] = ["FAILED", `Paystack said: ${t.status}`];
+      // Stays PENDING ("Processing") even if Paystack answers "success" here: it only becomes "Paid" when
+      // Paystack's transfer.success webhook (or the daily check) confirms the money reached the bank.
+      if (t.status !== "success" && !ON_THE_WAY.has(t.status)) [status, failureReason] = ["FAILED", `Paystack said: ${t.status}`];
       if (t.status === "otp") {
         // The Paystack account still wants an OTP for transfers: it waits until someone enters it.
         Sentry.captureMessage(`Withdrawal ${payout.transferReference} is waiting for a Paystack OTP. Turn off OTP for transfers.`);
@@ -146,17 +149,36 @@ export async function reconcileWithdrawals(limit = 50) {
     select: { transferReference: true, transferCode: true },
   });
   let settled = 0;
-  for (const p of stuck) {
-    try {
-      const t = await verifyTransfer(p.transferReference!);
-      if (t.status === "success") settled += Number(await settleWithdrawal(p.transferReference!, "SUCCESS"));
-      else if (t.status === "failed") settled += Number(await settleWithdrawal(p.transferReference!, "FAILED", t.reason));
-      else if (t.status === "reversed") settled += Number(await settleWithdrawal(p.transferReference!, "REVERSED", t.reason));
-    } catch (err) {
-      // No transfer code means Paystack never got it (e.g. the server stopped mid-request): free the money.
-      if (!p.transferCode) settled += Number(await settleWithdrawal(p.transferReference!, "FAILED", "The transfer never reached Paystack"));
-      else console.error("Couldn't check withdrawal", p.transferReference, err);
-    }
-  }
+  for (const p of stuck) settled += Number(await checkWithdrawal(p, true));
   return { checked: stuck.length, settled };
+}
+
+/**
+ * When an organizer opens their earnings page: ask Paystack about their withdrawals still "Processing" after a
+ * few minutes, so the page shows "Paid" even if a webhook went missing. Never throws.
+ */
+export async function refreshWithdrawals(organizerId: string) {
+  if (!paystackEnabled()) return;
+  const pending = await prisma.payout.findMany({
+    where: { organizerId, kind: "WITHDRAWAL", status: "PENDING", createdAt: { lt: new Date(Date.now() - 5 * 60e3) } },
+    take: 3,
+    select: { transferReference: true, transferCode: true },
+  });
+  await Promise.all(pending.map((p) => checkWithdrawal(p, false)));
+}
+
+/** Settles one withdrawal from Paystack's answer. `giveUp`: free the money if Paystack never received it. */
+async function checkWithdrawal(p: { transferReference: string | null; transferCode: string | null }, giveUp: boolean) {
+  const ref = p.transferReference!;
+  try {
+    const t = await verifyTransfer(ref);
+    if (t.status === "success") return settleWithdrawal(ref, "SUCCESS");
+    if (t.status === "failed") return settleWithdrawal(ref, "FAILED", t.reason);
+    if (t.status === "reversed") return settleWithdrawal(ref, "REVERSED", t.reason);
+  } catch (err) {
+    // No transfer code means Paystack never got it (e.g. the server stopped mid-request): free the money.
+    if (giveUp && !p.transferCode) return settleWithdrawal(ref, "FAILED", "The transfer never reached Paystack");
+    console.error("Couldn't check withdrawal", ref, err);
+  }
+  return false;
 }

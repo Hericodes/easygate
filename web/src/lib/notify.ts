@@ -2,6 +2,7 @@ import { prisma } from "./db";
 import { issueToken } from "./auth-tokens";
 import { layout, sendEmail } from "./email";
 import { dateParts, money } from "./format";
+import { PAYOUT_PROMISE_HOURS } from "./pricing";
 import { SITE } from "./site";
 
 /**
@@ -298,9 +299,13 @@ export async function sendWithdrawalUpdate(payoutId: string) {
   const amount = money(p.amountKobo);
   const [subject, heading, para] =
     p.status === "SUCCESS"
-      ? [`Withdrawal sent: ${amount}`, `${amount} is on its way to your bank`, `Hi ${first}, Paystack has sent your withdrawal. Most banks show it within minutes; some take up to 24–48 hours.`]
+      ? [`Withdrawal paid: ${amount}`, `${amount} has been paid to your bank`, `Hi ${first}, Paystack has confirmed your withdrawal was paid into your bank account.`]
       : p.status === "PENDING"
-        ? [`Withdrawal started: ${amount}`, `Your withdrawal of ${amount} is being sent`, `Hi ${first}, you'll receive your payment within 24–48 hours.`]
+        ? [
+            `Withdrawal processing: ${amount}`,
+            `Your withdrawal of ${amount} is processing`,
+            `Hi ${first}, you'll receive it in your bank account within ${PAYOUT_PROMISE_HOURS} hours, often sooner. We'll email you again as soon as it's paid.`,
+          ]
         : [`Withdrawal didn't go through: ${amount}`, `Your withdrawal of ${amount} didn't go through`, `Hi ${first}, the money is back in your Look4Event balance, so you can try again. ${p.failureReason ? `Reason: ${p.failureReason}.` : ""}`];
   const { html, text } = layout({
     heading,

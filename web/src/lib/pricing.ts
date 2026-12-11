@@ -9,6 +9,12 @@ export const SERVICE_FEE_PERCENT = 7;
 /** What an organizer pays to submit an event where every ticket is free (proves a real payer behind it). */
 export const FREE_EVENT_FEE_KOBO = 500_00;
 
+/** What organizers are told: a withdrawal reaches their bank within this many hours. */
+export const PAYOUT_PROMISE_HOURS = 48;
+
+/** The smallest withdrawal an organizer can make (Look4Event pays the transfer fee). */
+export const MIN_WITHDRAWAL_KOBO = 1_000_00;
+
 /** The service fee on one ticket, rounded to whole naira. Free tickets have no fee. */
 export function ticketFee(priceKobo: number) {
   if (priceKobo <= 0) return 0;

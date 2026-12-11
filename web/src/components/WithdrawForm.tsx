@@ -3,30 +3,48 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { money } from "@/lib/format";
-import { BanknoteIcon } from "./icons";
+import { PAYOUT_PROMISE_HOURS } from "@/lib/pricing";
+import { ArrowRightIcon, ChevronLeftIcon, CircleCheckIcon, ClockIcon, LandmarkIcon, LockIcon } from "./icons";
 
-/** Withdraw available earnings to the saved bank account. */
+type Account = { bankName: string; last4: string; accountName: string };
+
+const lagos = (d: Date) =>
+  d.toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+/**
+ * Withdraw available earnings: type an amount, review it, confirm. The withdrawal then shows as
+ * "Processing" until Paystack confirms the bank received it.
+ */
 export default function WithdrawForm({
   availableKobo,
   minimumKobo,
+  account,
   blockedReason,
+  fixHref,
 }: {
   availableKobo: number;
   minimumKobo: number;
+  account: Account | null;
   /** Why withdrawing isn't possible right now (no account, security wait), if so. */
   blockedReason?: string | null;
+  /** Where to go to fix what's blocking (the bank account form). */
+  fixHref?: string;
 }) {
   const router = useRouter();
-  const [amount, setAmount] = useState(String(Math.floor(availableKobo / 100)));
+  const maxNaira = Math.floor(availableKobo / 100);
+  const minNaira = minimumKobo / 100;
+  const [digits, setDigits] = useState("");
+  const [step, setStep] = useState<"enter" | "review" | "done">("enter");
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
   const [loading, setLoading] = useState(false);
-  const enough = availableKobo >= minimumKobo;
+  const [sent, setSent] = useState<{ amountKobo: number; by: Date } | null>(null);
 
-  async function withdraw(e: React.FormEvent) {
-    e.preventDefault();
-    const naira = Number(amount);
-    if (!confirm(`Withdraw ${money(naira * 100)} to your bank account?`)) return;
+  const naira = Number(digits || 0);
+  const problem =
+    !digits ? null : naira < minNaira ? `The smallest withdrawal is ${money(minimumKobo)}.` : naira > maxNaira ? `You can withdraw up to ${money(maxNaira * 100)}.` : null;
+  const valid = digits !== "" && !problem;
+
+  async function confirmWithdrawal() {
     setLoading(true);
     setError("");
     const res = await fetch("/api/organizer/withdrawals", {
@@ -36,44 +54,159 @@ export default function WithdrawForm({
     });
     const body = await res.json().catch(() => ({}));
     setLoading(false);
-    if (!res.ok) return setError(body.error ?? "Couldn't withdraw. Try again.");
-    setDone(`${money(naira * 100)} is on its way. You'll receive your payment within 24–48 hours.`);
+    if (!res.ok) {
+      setStep("enter");
+      return setError(body.error ?? "Couldn't start the withdrawal. Try again.");
+    }
+    setSent({ amountKobo: naira * 100, by: new Date(Date.now() + PAYOUT_PROMISE_HOURS * 3600e3) });
+    setStep("done");
+    setDigits("");
     router.refresh();
   }
 
-  if (done) {
-    return <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{done}</p>;
-  }
-  if (blockedReason) return <p className="text-sm text-muted">{blockedReason}</p>;
-  if (!enough) {
+  if (step === "done" && sent) {
     return (
-      <p className="text-sm text-muted">
-        You can withdraw once at least {money(minimumKobo)} is available. Money for an event becomes available when the event ends.
-      </p>
+      <div role="status" className="animate-pop text-center">
+        <CircleCheckIcon className="mx-auto h-12 w-12 text-accent" />
+        <p className="mt-3 font-display text-2xl font-semibold text-ink">Withdrawal started</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+          <span className="font-semibold text-ink">{money(sent.amountKobo)}</span> is processing. You&apos;ll receive it in your bank
+          within {PAYOUT_PROMISE_HOURS} hours, by <span className="font-semibold text-ink">{lagos(sent.by)}</span> at the latest.
+        </p>
+        <p className="mx-auto mt-2 max-w-sm text-xs text-muted">
+          It shows as <span className="font-semibold">Processing</span> below and changes to <span className="font-semibold">Paid</span>{" "}
+          once Paystack confirms it reached your bank. We&apos;ll email you too.
+        </p>
+        <button type="button" onClick={() => setStep("enter")} className="btn-ghost mt-4">
+          Done
+        </button>
+      </div>
     );
   }
-  return (
-    <form onSubmit={withdraw} className="flex flex-wrap items-end gap-3">
-      <div className="w-44">
-        <label className="label" htmlFor="wd-amount">Amount (₦)</label>
-        <input
-          id="wd-amount"
-          type="number"
-          inputMode="numeric"
-          min={minimumKobo / 100}
-          max={Math.floor(availableKobo / 100)}
-          step="1"
-          required
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="input"
-        />
+
+  if (blockedReason || !account) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-start gap-3 rounded-xl bg-sand/60 p-4 text-sm text-ink">
+          <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+          <p>{blockedReason ?? "Add the bank account to pay into (below) to start withdrawing."}</p>
+        </div>
+        {fixHref && (
+          <a href={fixHref} className="btn-primary w-full py-3">
+            <LandmarkIcon className="h-4 w-4" /> {account ? "Save bank account" : "Add bank account"}
+          </a>
+        )}
       </div>
-      <button disabled={loading} className="btn-primary h-[46px] px-5">
-        <BanknoteIcon className="h-4 w-4" /> {loading ? "Sending…" : "Withdraw"}
+    );
+  }
+
+  if (availableKobo < minimumKobo) {
+    return (
+      <div className="flex items-start gap-3 rounded-xl bg-sand/60 p-4 text-sm text-ink">
+        <ClockIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+        <p>
+          Nothing to withdraw yet. Ticket money becomes available as soon as each event ends; you can withdraw once there&apos;s at
+          least {money(minimumKobo)}.
+        </p>
+      </div>
+    );
+  }
+
+  const to = (
+    <div className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-2.5">
+      <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
+        <LandmarkIcon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 text-sm">
+        <p className="truncate font-semibold text-ink">{account.accountName}</p>
+        <p className="text-muted">
+          {account.bankName} · ••••{account.last4}
+        </p>
+      </div>
+    </div>
+  );
+
+  if (step === "review") {
+    return (
+      <div className="space-y-4">
+        <div className="text-center">
+          <p className="text-sm text-muted">You&apos;re withdrawing</p>
+          <p className="font-display text-4xl font-semibold tracking-tight text-ink">{money(naira * 100)}</p>
+        </div>
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-muted">To</p>
+          {to}
+        </div>
+        <ul className="space-y-1.5 text-sm text-muted">
+          <li className="flex justify-between">
+            <span>Transfer fee</span> <span className="font-semibold text-accent">Free</span>
+          </li>
+          <li className="flex justify-between">
+            <span>Arrives</span> <span className="font-semibold text-ink">Within {PAYOUT_PROMISE_HOURS} hours</span>
+          </li>
+        </ul>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setStep("enter")} disabled={loading} className="btn-ghost">
+            <ChevronLeftIcon className="h-4 w-4" /> Back
+          </button>
+          <button type="button" onClick={confirmWithdrawal} disabled={loading} className="btn-primary flex-1">
+            {loading ? "Starting withdrawal…" : `Confirm withdrawal`}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (valid) setStep("review");
+      }}
+      className="space-y-4"
+    >
+      <div>
+        <div className="flex items-baseline justify-between">
+          <label className="label" htmlFor="wd-amount">
+            How much do you want to withdraw?
+          </label>
+        </div>
+        <div className={`flex items-center rounded-2xl border bg-paper px-4 transition-colors focus-within:border-brand-600 ${problem ? "border-red-400" : "border-line"}`}>
+          <span className="font-display text-2xl text-muted">₦</span>
+          <input
+            id="wd-amount"
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="0"
+            value={digits ? Number(digits).toLocaleString("en-NG") : ""}
+            onChange={(e) => {
+              setError("");
+              setDigits(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 10));
+            }}
+            className="w-full bg-transparent px-2 py-3 font-display text-3xl font-semibold tracking-tight text-ink outline-none placeholder:text-line"
+            aria-describedby="wd-help"
+          />
+          <button
+            type="button"
+            onClick={() => setDigits(String(maxNaira))}
+            className="shrink-0 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+          >
+            Withdraw all
+          </button>
+        </div>
+        <p id="wd-help" className={`mt-1.5 text-xs ${problem ? "text-red-700" : "text-muted"}`}>
+          {problem ?? `Between ${money(minimumKobo)} and ${money(maxNaira * 100)}.`}
+        </p>
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted">To</p>
+        {to}
+      </div>
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <button disabled={!valid} className="btn-primary w-full py-3">
+        Continue <ArrowRightIcon className="h-4 w-4" />
       </button>
-      <p className="w-full text-xs text-muted">You&apos;ll receive your payment within 24–48 hours. No transfer fee.</p>
-      {error && <p className="w-full rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <p className="text-center text-xs text-muted">No transfer fee · arrives within {PAYOUT_PROMISE_HOURS} hours</p>
     </form>
   );
 }

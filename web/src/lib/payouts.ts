@@ -96,6 +96,27 @@ export async function balances(organizerId?: string, db: Prisma.TransactionClien
   return [...map.values()];
 }
 
+/** What an organizer earned from each event (ticket prices, fees excluded), newest event first. */
+export async function earningsByEvent(organizerId: string, take = 20) {
+  const sums = await prisma.order.groupBy({
+    by: ["eventId"],
+    where: { status: "PAID", amountKobo: { gt: 0 }, subaccountCode: null, event: { organizerId } },
+    _sum: { amountKobo: true, feeKobo: true, quantity: true },
+  });
+  if (!sums.length) return [];
+  const events = await prisma.event.findMany({
+    where: { id: { in: sums.map((s) => s.eventId) } },
+    select: { id: true, title: true, startsAt: true, endsAt: true },
+    orderBy: { startsAt: "desc" },
+    take,
+  });
+  const byId = new Map(sums.map((s) => [s.eventId, s._sum]));
+  return events.map((e) => {
+    const s = byId.get(e.id)!;
+    return { ...e, tickets: s.quantity ?? 0, earnedKobo: (s.amountKobo ?? 0) - (s.feeKobo ?? 0), ended: hasEnded(e) };
+  });
+}
+
 export async function balanceFor(organizerId: string, db: Prisma.TransactionClient = prisma) {
   return (await balances(organizerId, db))[0];
 }
