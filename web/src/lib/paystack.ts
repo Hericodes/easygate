@@ -107,16 +107,62 @@ export async function upsertSubaccount(input: {
   return data.subaccount_code ?? input.existingCode!;
 }
 
-/** Paystack signs webhook bodies with HMAC-SHA512 of the secret key. */
-export function isValidWebhookSignature(rawBody: string, signature: string | null) {
-  if (!signature || !process.env.PAYSTACK_SECRET_KEY) return false;
-  const hash = crypto
-    .createHmac("sha512", process.env.PAYSTACK_SECRET_KEY)
-    .update(rawBody)
-    .digest("hex");
-  const a = Buffer.from(hash);
-  const b = Buffer.from(signature);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+/** How far a webhook's signing time may be from ours (Paystack's recommendation), so old events can't be replayed. */
+const SIGNATURE_TOLERANCE_SECONDS = 300;
+
+const isHex128 = (s: string) => /^[0-9a-f]{128}$/.test(s);
+const sameHmac = (expected: Buffer, hex: string) => isHex128(hex) && crypto.timingSafeEqual(expected, Buffer.from(hex, "hex"));
+
+/**
+ * Checks the `Paystack-Signature` header: `t=<unix seconds>,v1=<key id>:<hex>[,v1=...]`.
+ * Each v1 is an HMAC-SHA512 of `${t}.${raw body}` keyed with the whole webhook signing secret
+ * (whsec_..., prefix included). During a secret rotation an event carries two v1 values.
+ */
+export function verifySignedHeader(rawBody: Buffer, header: string | null, secrets: string[], now = Math.floor(Date.now() / 1000)) {
+  if (!header || secrets.length === 0) return false;
+  let t: number | null = null;
+  const signatures: string[] = [];
+  for (const part of header.split(",")) {
+    const i = part.indexOf("=");
+    if (i === -1) continue;
+    const key = part.slice(0, i).trim();
+    const value = part.slice(i + 1).trim();
+    if (key === "t") {
+      if (t !== null || !/^[0-9]+$/.test(value)) return false;
+      t = Number(value);
+    } else if (key === "v1") {
+      const j = value.indexOf(":");
+      if (j !== -1) signatures.push(value.slice(j + 1));
+    }
+  }
+  if (t === null || signatures.length === 0 || Math.abs(now - t) > SIGNATURE_TOLERANCE_SECONDS) return false;
+  return secrets.some((secret) => {
+    const expected = crypto.createHmac("sha512", secret).update(`${t}.`).update(rawBody).digest();
+    return signatures.some((hex) => sameHmac(expected, hex));
+  });
+}
+
+/** The older `x-paystack-signature` header: HMAC-SHA512 of the raw body with the secret key (no timestamp). */
+export function verifyLegacyHeader(rawBody: Buffer, signature: string | null, secretKey: string | undefined) {
+  if (!signature || !secretKey) return false;
+  return sameHmac(crypto.createHmac("sha512", secretKey).update(rawBody).digest(), signature.trim().toLowerCase());
+}
+
+/**
+ * True if a webhook really came from Paystack. Paystack signs events with the webhook signing secret
+ * (PAYSTACK_WEBHOOK_SECRET, "whsec_...", from Developers > API configuration) in `Paystack-Signature`,
+ * and, for as long as the account has a secret key, also in `x-paystack-signature`. Either one is enough.
+ * PAYSTACK_WEBHOOK_SECRET may hold two secrets separated by a comma while rotating.
+ */
+export function isValidWebhook(rawBody: Buffer, headers: Headers) {
+  const secrets = (process.env.PAYSTACK_WEBHOOK_SECRET ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return (
+    verifySignedHeader(rawBody, headers.get("paystack-signature"), secrets) ||
+    verifyLegacyHeader(rawBody, headers.get("x-paystack-signature"), process.env.PAYSTACK_SECRET_KEY)
+  );
 }
 
 /** A few banks so payout settings can be tried locally without a Paystack key. */

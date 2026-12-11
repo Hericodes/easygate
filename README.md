@@ -69,6 +69,7 @@ Demo accounts (password `password123`):
    | `DATABASE_URL_UNPOOLED` | Production database, direct connection string (optional with Neon: worked out from `DATABASE_URL`) |
    | `AUTH_SECRET` | A new long random string, 32+ characters (not the dev one). The build refuses to deploy without it |
    | `PAYSTACK_SECRET_KEY` | `sk_test_…` to test payments, `sk_live_…` for real money |
+   | `PAYSTACK_WEBHOOK_SECRET` | Webhook signing secret (`whsec_…`) from Paystack → Developers → API configuration, same mode as the key |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Same as local (optional) |
    | `APP_URL` | Optional, e.g. `https://look4event.vercel.app` |
    | `CRON_SECRET` | A long random string. Protects the daily job (see below) |
@@ -83,8 +84,10 @@ Demo accounts (password `password123`):
 4. Deploy. Every deploy runs `npm run vercel-build`, which applies database migrations, then builds.
 5. After the first deploy:
    - Add `https://YOUR-DOMAIN/api/auth/google/callback` to the Google OAuth client's redirect URIs.
-   - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook`. It handles `charge.success`,
-     `refund.processed` and `refund.failed`.
+   - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook` (the exact main domain: Paystack
+     doesn't follow redirects) and subscribe it to the **Transactions** and **Refund** events. The site acts on
+     `charge.success`, `refund.processed` and `refund.failed`, and checks the `Paystack-Signature` header
+     (with `PAYSTACK_WEBHOOK_SECRET`) or the older `x-paystack-signature` (with the secret key).
    - Sign up on the live site, then make yourself admin (see above, using the production database URL).
 
 A daily job (`/api/cron/daily`, 08:00 UTC, set in `web/vercel.json`) releases expired seat holds, retries refunds

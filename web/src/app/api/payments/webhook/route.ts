@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
-import { isValidWebhookSignature } from "@/lib/paystack";
+import { isValidWebhook } from "@/lib/paystack";
 import { confirmPayment } from "@/lib/payments";
 import { markRefundFailed, markRefunded } from "@/lib/tickets";
 
@@ -10,11 +10,12 @@ import { markRefundFailed, markRefunded } from "@/lib/tickets";
  * - refund.processed / refund.failed: keeps refunded orders up to date.
  */
 export async function POST(req: Request) {
-  const raw = await req.text();
-  if (!isValidWebhookSignature(raw, req.headers.get("x-paystack-signature"))) {
+  // The signature covers the exact bytes Paystack sent, so check them before parsing.
+  const raw = Buffer.from(await req.arrayBuffer());
+  if (!isValidWebhook(raw, req.headers)) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
-  const event = JSON.parse(raw);
+  const event = JSON.parse(raw.toString("utf8"));
   try {
     if (event.event === "charge.success") {
       await confirmPayment(event.data.reference, event.data.amount);
