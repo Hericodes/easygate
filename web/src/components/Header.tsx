@@ -4,13 +4,14 @@ import { isAdmin, isOrganizer } from "@/lib/auth";
 import Avatar from "./Avatar";
 import Logo from "./Logo";
 import NavLink from "./NavLink";
+import StickyHeader from "./StickyHeader";
 import { BellIcon } from "./icons";
 
 /** Top bar: logo, desktop links, notifications bell and profile (or log in / sign up). */
 export default function Header({ user, unread }: { user: SessionUser | null; unread: number }) {
   const organizer = isOrganizer(user);
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-page/95">
+    <StickyHeader>
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
         <Logo />
 
@@ -63,6 +64,6 @@ export default function Header({ user, unread }: { user: SessionUser | null; unr
           )}
         </div>
       </div>
-    </header>
+    </StickyHeader>
   );
 }

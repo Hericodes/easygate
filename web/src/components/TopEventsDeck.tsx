@@ -47,7 +47,7 @@ export default function TopEventsDeck({ events }: { events: DeckEvent[] }) {
 
   return (
     <div
-      className="relative mx-auto w-full max-w-[340px] md:mx-0 md:justify-self-end"
+      className="relative isolate mx-auto w-full max-w-[340px] md:mx-0 md:justify-self-end"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

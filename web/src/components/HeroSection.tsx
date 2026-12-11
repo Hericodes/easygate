@@ -55,7 +55,8 @@ export default function HeroSection({ season, top }: { season: Season | null; to
       </div>
 
       {top.length ? (
-        <div className="animate-fade-up" style={{ animationDelay: "80ms" }}>
+        // `isolate` keeps the deck's stacking (cards, sun, label) inside this box, so it can never rise above the header.
+        <div className="animate-fade-up isolate" style={{ animationDelay: "80ms" }}>
           <p className="eyebrow relative z-40 mb-4 flex items-center gap-2 md:justify-end">
             <span aria-hidden className="h-px w-6 bg-line" /> Top this week
           </p>
