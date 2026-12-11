@@ -17,7 +17,11 @@ export const eventInput = z.object({
   campus: z.string().optional(),
   venue: z.string().trim().min(2, "Enter the venue").max(200),
   startsAt: z.coerce.date(),
-  endsAt: z.coerce.date().optional().nullable(),
+  // Required: lists, ticket sales and payouts all go by when the event ends.
+  endsAt: z.preprocess(
+    (v) => (v === null || v === "" ? undefined : v),
+    z.coerce.date({ required_error: "Choose when the event ends", invalid_type_error: "Choose when the event ends" }),
+  ),
   // A flyer uploaded first with POST /api/uploads.
   imageUrl: z.string().trim().max(500).optional().or(z.literal("")).nullable(),
   maxPerUser: z.coerce.number().int().min(1, "Allow at least 1 ticket per person").max(50).optional(),

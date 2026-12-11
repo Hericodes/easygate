@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { eventEndMs } from "@/lib/format";
 
 /** Live "starts in" countdown for an event, or a live/ended pill. `tone` matches the background. */
 export default function Countdown({
@@ -23,7 +24,7 @@ export default function Countdown({
   if (now === null) return <div className="h-[58px]" aria-hidden />;
 
   const start = new Date(startsAt).getTime();
-  const end = endsAt ? new Date(endsAt).getTime() : start + 6 * 3600e3;
+  const end = eventEndMs({ startsAt, endsAt });
   if (now >= end) return <Pill tone={tone}>This event has ended</Pill>;
   if (now >= start) return <Pill tone={tone} live>Happening now</Pill>;
 

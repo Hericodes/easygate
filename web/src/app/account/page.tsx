@@ -6,6 +6,7 @@ import { getCurrentUser, isAdmin, isOrganizer, needsEmailVerification, ROLE_LABE
 import { campusInfo, CAMPUSES, multiCampus } from "@/lib/campus";
 import { countUnread, SEEN_COOKIE } from "@/lib/notifications";
 import { dateParts, naira, soonLabel } from "@/lib/format";
+import { notEndedWhere } from "@/lib/events";
 import AvatarUpload from "@/components/AvatarUpload";
 import EventCover from "@/components/EventCover";
 import LogoutButton from "@/components/LogoutButton";
@@ -46,13 +47,12 @@ export default async function AccountPage() {
   const organizer = isOrganizer(session);
   const admin = isAdmin(session);
 
-  // A ticket is "upcoming" until its event ends (events without an end time count as 6 hours long).
-  const now = new Date();
+  // A ticket is "upcoming" until its event ends (same rule as every other list).
   const upcoming = {
     userId: session.id,
     checkedInAt: null,
     voidedAt: null,
-    event: { OR: [{ endsAt: { gt: now } }, { endsAt: null, startsAt: { gt: new Date(now.getTime() - 6 * 3600e3) } }] },
+    event: notEndedWhere(),
   };
 
   const [user, paid, upcomingCount, attended, nextTicket, hosted, application, unread, savedCount, doorDuty] = await Promise.all([
@@ -98,7 +98,7 @@ export default async function AccountPage() {
     countUnread(session, seenAt),
     prisma.savedEvent.count({ where: { userId: session.id } }),
     prisma.eventStaff.count({
-      where: { userId: session.id, event: { cancelledAt: null, startsAt: { gte: new Date(now.getTime() - 24 * 3600e3) } } },
+      where: { userId: session.id, event: { cancelledAt: null, startsAt: { gte: new Date(Date.now() - 24 * 3600e3) } } },
     }),
   ]);
 

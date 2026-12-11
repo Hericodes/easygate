@@ -145,10 +145,33 @@ export function lowestPrice(ticketTypes: readonly { priceKobo: number }[]) {
   return ticketTypes.length ? Math.min(...ticketTypes.map((t) => buyerPrice(t.priceKobo))) : 0;
 }
 
-/** True once an event is over (6 hours after it starts if it has no end time). */
+/** The longest an event can run. Longer end times (typos like the wrong month) count as this. */
+export const MAX_EVENT_DAYS = 7;
+/** How long older events saved without an end time are taken to last. */
+export const DEFAULT_EVENT_HOURS = 6;
+
+/**
+ * When an event is over, in ms: its end time, but never more than MAX_EVENT_DAYS after it starts;
+ * DEFAULT_EVENT_HOURS after it starts if it has no end time (older events; new ones must have one).
+ */
+export function eventEndMs(event: { startsAt: Date | string; endsAt?: Date | string | null }) {
+  const start = new Date(event.startsAt).getTime();
+  if (!event.endsAt) return start + DEFAULT_EVENT_HOURS * 3600e3;
+  return Math.min(new Date(event.endsAt).getTime(), start + MAX_EVENT_DAYS * 864e5);
+}
+
+/** True once an event is over (see eventEndMs). */
 export function hasEnded(event: { startsAt: Date; endsAt: Date | null }) {
-  const end = event.endsAt?.getTime() ?? event.startsAt.getTime() + 6 * 3600e3;
-  return Date.now() > end;
+  return Date.now() > eventEndMs(event);
+}
+
+/** Why an event's start and end times aren't allowed, or null if they're fine. */
+export function eventTimesProblem(startsAt: Date, endsAt: Date) {
+  if (endsAt <= startsAt) return "The event must end after it starts";
+  if (endsAt.getTime() - startsAt.getTime() > MAX_EVENT_DAYS * 864e5) {
+    return `An event can run for at most ${MAX_EVENT_DAYS} days. Check the end date.`;
+  }
+  return null;
 }
 
 export function slugify(s: string) {

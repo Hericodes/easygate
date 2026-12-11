@@ -25,6 +25,7 @@ async function changeEvent(eventId: string, organizer: Awaited<ReturnType<typeof
     category: e.category,
     venue: change.venue ?? e.venue,
     startsAt: change.startsAt ?? e.startsAt,
+    endsAt: new Date((change.startsAt ?? e.startsAt).getTime() + 5 * 3600e3),
     ticketTypes: e.ticketTypes.map((t) => ({ id: t.id, name: t.name, priceNaira: t.priceKobo / 100, quantity: t.quantity })),
   });
 }

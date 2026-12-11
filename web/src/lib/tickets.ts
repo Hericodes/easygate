@@ -4,6 +4,7 @@ import { prisma } from "./db";
 import { UserError } from "./api";
 import { needsEmailVerification, type SessionUser } from "./auth";
 import { buyerPrice, ticketFee } from "./pricing";
+import { eventEndMs } from "./format";
 import { paystackEnabled, refundTransaction } from "./paystack";
 
 /**
@@ -77,9 +78,8 @@ async function issueTickets(tx: Tx, order: { id: string; userId: string; eventId
   });
 }
 
-/** True once an event is over for selling purposes (6 hours after it starts if it has no end time). */
-const salesClosed = (e: { startsAt: Date; endsAt: Date | null }) =>
-  Date.now() > (e.endsAt?.getTime() ?? e.startsAt.getTime() + 6 * 3600e3);
+/** True once an event is over for selling purposes (same rule as hasEnded). */
+const salesClosed = (e: { startsAt: Date; endsAt: Date | null }) => Date.now() > eventEndMs(e);
 
 /**
  * Starts a purchase: checks the event, the buyer's limit and availability, then holds the seats.

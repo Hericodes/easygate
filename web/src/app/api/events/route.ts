@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { listUpcomingEvents } from "@/lib/events";
-import { slugify } from "@/lib/format";
+import { eventTimesProblem, slugify } from "@/lib/format";
 import { DEFAULT_CAMPUS, isCampus } from "@/lib/campus";
 import { ownsFlyer } from "@/lib/images";
 import { eventInput, toKobo } from "@/lib/event-input";
@@ -34,7 +34,8 @@ export async function POST(req: Request) {
 
     const data = eventInput.parse(await req.json());
     if (data.startsAt < new Date()) return jsonError("Event must start in the future");
-    if (data.endsAt && data.endsAt <= data.startsAt) return jsonError("The event must end after it starts");
+    const timesProblem = eventTimesProblem(data.startsAt, data.endsAt);
+    if (timesProblem) return jsonError(timesProblem);
     if (data.imageUrl && !(await ownsFlyer(user.id, data.imageUrl))) {
       return jsonError("Upload the flyer again, then submit");
     }
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
         campus,
         venue: data.venue,
         startsAt: data.startsAt,
-        endsAt: data.endsAt ?? null,
+        endsAt: data.endsAt,
         imageUrl: data.imageUrl || null,
         maxPerUser: data.maxPerUser ?? 10,
         organizerId: user.id,

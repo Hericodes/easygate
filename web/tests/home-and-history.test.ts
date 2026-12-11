@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { listUpcomingEvents, topEvents } from "@/lib/events";
+import { eventInput } from "@/lib/event-input";
+import { eventTimesProblem, hasEnded } from "@/lib/format";
 import { createOrder, fulfillOrder, refundOrder } from "@/lib/tickets";
 import { getTransactions } from "@/lib/transactions";
 import { makeEvent, makeUser, resetDb } from "./helpers";
@@ -20,6 +22,42 @@ describe("ended events", () => {
     // A long event that started yesterday but ends tonight is still on.
     await prisma.event.update({ where: { id: event.id }, data: { startsAt: new Date(Date.now() - 864e5), endsAt: new Date(Date.now() + 3600e3) } });
     expect(await ids()).toContain(event.id);
+  });
+
+  it("are over 7 days after they start, whatever end time was typed (e.g. the wrong month)", async () => {
+    const { event } = await makeEvent();
+    const ids = async () => (await listUpcomingEvents({})).events.map((e) => e.id);
+    const typo = { startsAt: new Date(Date.now() - 12 * 864e5), endsAt: new Date(Date.now() + 25 * 864e5) };
+    await prisma.event.update({ where: { id: event.id }, data: typo });
+    expect(await ids()).not.toContain(event.id);
+    expect((await topEvents({})).map((e) => e.id)).not.toContain(event.id);
+    expect(hasEnded(typo)).toBe(true);
+  });
+});
+
+describe("event times", () => {
+  const base = {
+    title: "Matric Night",
+    description: "A night for new students",
+    category: "PARTY",
+    venue: "Main Hall",
+    startsAt: "2027-01-10T19:00:00.000Z",
+    ticketTypes: [{ name: "Regular", priceNaira: 1000, quantity: 10 }],
+  };
+
+  it("need an end time", () => {
+    expect(eventInput.safeParse(base).success).toBe(false);
+    expect(eventInput.safeParse({ ...base, endsAt: null }).success).toBe(false);
+    expect(eventInput.safeParse({ ...base, endsAt: "" }).success).toBe(false);
+    expect(eventInput.safeParse({ ...base, endsAt: "2027-01-11T01:00:00.000Z" }).success).toBe(true);
+  });
+
+  it("must end after the start and run at most 7 days", () => {
+    const start = new Date("2027-01-10T19:00:00.000Z");
+    expect(eventTimesProblem(start, new Date("2027-01-11T01:00:00.000Z"))).toBeNull();
+    expect(eventTimesProblem(start, new Date("2027-01-17T19:00:00.000Z"))).toBeNull();
+    expect(eventTimesProblem(start, start)).toMatch(/end after it starts/);
+    expect(eventTimesProblem(start, new Date("2027-02-10T23:00:00.000Z"))).toMatch(/at most 7 days/);
   });
 });
 

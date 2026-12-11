@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CATEGORIES, naira } from "@/lib/format";
+import { CATEGORIES, eventTimesProblem, naira } from "@/lib/format";
 import { buyerPrice, FREE_EVENT_FEE_KOBO, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import FlyerUpload from "./FlyerUpload";
 import { LockIcon, XIcon } from "./icons";
@@ -26,6 +26,26 @@ export type EventFormInitial = {
 
 /** A datetime-local value is a Lagos wall-clock time (every event is in Nigeria). */
 const fromLagosInput = (v: string) => (v ? new Date(`${v}:00+01:00`).toISOString() : undefined);
+
+/** "Runs for 5 hours", or what's wrong with the times; null until both are filled in. */
+function howLong(start: string, end: string): { ok: boolean; text: string } | null {
+  if (!start || !end) return null;
+  const s = new Date(`${start}:00+01:00`);
+  const e = new Date(`${end}:00+01:00`);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return null;
+  const problem = eventTimesProblem(s, e);
+  if (problem) return { ok: false, text: problem };
+  const mins = Math.round((e.getTime() - s.getTime()) / 60000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  const rest = mins % 60;
+  const parts = [
+    days && `${days} ${days === 1 ? "day" : "days"}`,
+    hours && `${hours} ${hours === 1 ? "hour" : "hours"}`,
+    rest && `${rest} min`,
+  ].filter(Boolean);
+  return { ok: true, text: `Runs for ${parts.join(" ")}. It leaves Look4Event's lists when it ends.` };
+}
 
 /**
  * Create an event, or edit one (`initial`). `autoApprove`: admins' events go live straight away;
@@ -55,6 +75,9 @@ export default function EventForm({
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [startsAt, setStartsAt] = useState(initial?.startsAt ?? "");
+  const [endsAt, setEndsAt] = useState(initial?.endsAt ?? "");
+  const runs = howLong(startsAt, endsAt);
 
   const needsFee = !autoApprove && !feeExempt && ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
   const submitLabelFee = needsFee ? ` and pay ${naira(FREE_EVENT_FEE_KOBO)}` : "";
@@ -75,7 +98,7 @@ export default function EventForm({
       body: JSON.stringify({
         ...f,
         startsAt: fromLagosInput(f.startsAt) ?? "",
-        endsAt: fromLagosInput(f.endsAt) ?? null,
+        endsAt: fromLagosInput(f.endsAt) ?? "",
         maxPerUser: Number(f.maxPerUser) || undefined,
         ticketTypes: ticketTypes.map(({ taken: _taken, ...t }) => t),
       }),
@@ -146,12 +169,32 @@ export default function EventForm({
           </div>
           <div>
             <label className="label" htmlFor="startsAt">Starts (Nigerian time)</label>
-            <input id="startsAt" name="startsAt" type="datetime-local" required className="input" defaultValue={initial?.startsAt} />
+            <input
+              id="startsAt"
+              name="startsAt"
+              type="datetime-local"
+              required
+              className="input"
+              value={startsAt}
+              onChange={(e) => setStartsAt(e.target.value)}
+            />
           </div>
           <div>
-            <label className="label" htmlFor="endsAt">Ends (optional)</label>
-            <input id="endsAt" name="endsAt" type="datetime-local" className="input" defaultValue={initial?.endsAt} />
+            <label className="label" htmlFor="endsAt">Ends (Nigerian time)</label>
+            <input
+              id="endsAt"
+              name="endsAt"
+              type="datetime-local"
+              required
+              className="input"
+              min={startsAt || undefined}
+              value={endsAt}
+              onChange={(e) => setEndsAt(e.target.value)}
+            />
           </div>
+          {runs && (
+            <p className={`text-xs sm:col-span-2 ${runs.ok ? "text-muted" : "font-medium text-red-700"}`}>{runs.text}</p>
+          )}
         </div>
         {editing && (
           <p className="text-xs text-muted">Changing the date, time or venue emails everyone who has a ticket.</p>

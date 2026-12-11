@@ -1,16 +1,23 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
+import { DEFAULT_EVENT_HOURS, MAX_EVENT_DAYS } from "./format";
 
 export type EventFilters = { q?: string; campus?: string; category?: string; organizerId?: string };
 
 export const PAGE_SIZE = 24;
 
 /**
- * Events that haven't ended, the same rule as hasEnded(): over at their end time, or 6 hours after
- * they start if the organizer gave no end time. Ended events drop out of every student list.
+ * Events that haven't ended, the same rule as hasEnded()/eventEndMs(): over at their end time but
+ * never more than MAX_EVENT_DAYS after they start, or DEFAULT_EVENT_HOURS after they start if they have
+ * no end time. Ended events drop out of every student list.
  */
 export function notEndedWhere(now = Date.now()): Prisma.EventWhereInput {
-  return { OR: [{ endsAt: { gt: new Date(now) } }, { endsAt: null, startsAt: { gt: new Date(now - 6 * 3600e3) } }] };
+  return {
+    OR: [
+      { endsAt: { gt: new Date(now) }, startsAt: { gt: new Date(now - MAX_EVENT_DAYS * 864e5) } },
+      { endsAt: null, startsAt: { gt: new Date(now - DEFAULT_EVENT_HOURS * 3600e3) } },
+    ],
+  };
 }
 
 /** Public events that haven't ended: approved, published, not cancelled. */

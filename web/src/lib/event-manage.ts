@@ -4,7 +4,7 @@ import { prisma } from "./db";
 import { UserError } from "./api";
 import { isAdmin, type SessionUser } from "./auth";
 import { isCampus } from "./campus";
-import { dateParts, hasEnded } from "./format";
+import { dateParts, eventTimesProblem, hasEnded } from "./format";
 import { ownsFlyer } from "./images";
 import { toKobo, type EventInput } from "./event-input";
 import { audit } from "./audit";
@@ -39,7 +39,8 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   const event = await loadManagedEvent(eventId, user);
   if (event.cancelledAt) throw new UserError("This event is cancelled and can't be edited");
   if (hasEnded(event)) throw new UserError("This event has ended and can't be edited");
-  if (data.endsAt && data.endsAt <= data.startsAt) throw new UserError("The event must end after it starts");
+  const timesProblem = eventTimesProblem(data.startsAt, data.endsAt);
+  if (timesProblem) throw new UserError(timesProblem);
   if (data.startsAt.getTime() !== event.startsAt.getTime() && data.startsAt < new Date()) {
     throw new UserError("The new start time must be in the future");
   }
@@ -51,7 +52,7 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   if (data.startsAt.getTime() !== event.startsAt.getTime()) {
     changes.push(`New start time: ${fmt(data.startsAt)} (was ${fmt(event.startsAt)}).`);
   }
-  if ((data.endsAt?.getTime() ?? null) !== (event.endsAt?.getTime() ?? null) && data.endsAt) {
+  if (data.endsAt.getTime() !== event.endsAt?.getTime()) {
     changes.push(`New end time: ${fmt(data.endsAt)}.`);
   }
   if (data.venue !== event.venue) changes.push(`New venue: ${data.venue} (was ${event.venue}).`);
@@ -107,7 +108,7 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         category: data.category,
         venue: data.venue,
         startsAt: data.startsAt,
-        endsAt: data.endsAt ?? null,
+        endsAt: data.endsAt,
         imageUrl: data.imageUrl || null,
         ...(data.campus && isCampus(data.campus) ? { campus: data.campus } : {}),
         ...(data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),

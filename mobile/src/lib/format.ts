@@ -90,9 +90,13 @@ export function lowestPrice(ticketTypes: readonly { priceKobo: number }[]) {
   return ticketTypes.length ? Math.min(...ticketTypes.map((t) => buyerPrice(t.priceKobo))) : 0;
 }
 
-/** True once an event is over (6 hours after it starts if it has no end time). */
+/**
+ * True once an event is over: at its end time, but never more than 7 days after it starts (the same rule
+ * as the website); 6 hours after it starts if it has no end time.
+ */
 export function hasEnded(event: { startsAt: string; endsAt?: string | null }) {
-  const end = event.endsAt ? new Date(event.endsAt).getTime() : new Date(event.startsAt).getTime() + 6 * 3600e3;
+  const start = new Date(event.startsAt).getTime();
+  const end = event.endsAt ? Math.min(new Date(event.endsAt).getTime(), start + 7 * 864e5) : start + 6 * 3600e3;
   return Date.now() > end;
 }
 

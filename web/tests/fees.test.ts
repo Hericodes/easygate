@@ -41,6 +41,7 @@ describe("N500 free-event fee", () => {
     category: "PARTY",
     venue: "Main Hall",
     startsAt: new Date(Date.now() + 7 * 864e5),
+    endsAt: new Date(Date.now() + 7 * 864e5 + 5 * 3600e3),
     ticketTypes: prices.map((p, i) => ({ name: `T${i}`, priceNaira: p, quantity: 50 })),
   });
 
