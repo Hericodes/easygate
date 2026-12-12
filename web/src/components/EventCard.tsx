@@ -38,7 +38,7 @@ export default function EventCard({ event, index = 0 }: { event: EventCardData; 
       className="group animate-fade-up flex flex-col rounded-2xl transition duration-300 [@media(hover:hover)]:hover:-translate-y-1"
       style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
     >
-      <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border border-ink/10 bg-ink transition-shadow duration-300 [@media(hover:hover)]:group-hover:shadow-[var(--shadow-lift)]">
+      <div className="festive-frame relative aspect-[4/5] overflow-hidden rounded-2xl border border-ink/10 bg-ink transition-shadow duration-300 [@media(hover:hover)]:group-hover:shadow-[var(--shadow-lift)]">
         <div className="h-full w-full transition duration-500 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]">
           <EventCover title={event.title} category={event.category} imageUrl={event.imageUrl} size="md" showCategory={false} />
         </div>

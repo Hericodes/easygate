@@ -84,7 +84,7 @@ export default function TopEventsDeck({ events }: { events: DeckEvent[] }) {
                   go(i);
                 }
               }}
-              className={`absolute inset-0 overflow-hidden rounded-2xl border border-ink/10 bg-ink shadow-[var(--shadow-lift)] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${SLOT[Math.min(slot, 2)]}`}
+              className={`festive-frame absolute inset-0 overflow-hidden rounded-2xl border border-ink/10 bg-ink shadow-[var(--shadow-lift)] transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${SLOT[Math.min(slot, 2)]}`}
             >
               <EventCover title={ev.title} category={ev.category} imageUrl={ev.imageUrl} size="lg" showCategory={false} />
               <span className="absolute left-3 top-3 rounded-full bg-paper px-2.5 py-1 text-[11px] font-bold text-ink shadow-sm">
