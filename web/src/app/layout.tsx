@@ -10,7 +10,7 @@ import Header from "@/components/Header";
 import RegisterServiceWorker from "@/components/RegisterServiceWorker";
 import { siteUrl } from "@/lib/site";
 import { currentSeason } from "@/lib/season";
-import { Snowfall } from "@/components/Festive";
+import Snowfall from "@/components/Snowfall";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], axes: ["SOFT", "opsz"] });
@@ -35,7 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const user = await getCurrentUser();
   const seenAt = Number((await cookies()).get(SEEN_COOKIE)?.value) || 0;
   const unread = user ? await countUnread(user, seenAt) : 0;
-  // Detty December dresses the whole site (snow, fairy lights, candy-cane frames); off again after 6 January.
+  // Detty December dresses the whole site (falling snow, snowy posters); off again after 6 January.
   const christmas = currentSeason()?.key === "detty-december";
 
   return (

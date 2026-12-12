@@ -352,94 +352,26 @@
 
 /* ---------------------------------------------------------------
    Detty December (html[data-season="christmas"], 1 Dec to 6 Jan).
-   Decorations only; with reduced motion the snow rests where it is
-   drawn and the lights stay lit.
+   Falling snow is Snowfall.tsx; here: event posters get snow piled
+   on their top edge, a sprig of holly on it and a thin gold edge.
    --------------------------------------------------------------- */
-
-/* Snow behind the whole page (Festive.tsx <Snowfall/>). */
-.snowfall {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
+[data-season="christmas"] .festive-card {
+  border-color: rgb(206 160 70 / 0.7);
 }
-.snowflake {
-  position: absolute;
-  display: block;
-  animation-name: snow-fall;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
+/* Badges pinned to the top of a poster sit just below the snow, not in it. */
+[data-season="christmas"] .festive-card > .festive-pin {
+  top: 26px;
 }
-.snowflake-dot {
-  border-radius: 999px;
-  background: #ffffff;
-  box-shadow:
-    0 0 0 1px rgb(140 152 188 / 0.38),
-    0 2px 5px rgb(100 112 160 / 0.35);
-}
-.snowflake-crystal {
-  color: #93a6cc;
-  filter: drop-shadow(0 0 1.5px #ffffff) drop-shadow(0 1px 2px rgb(100 112 160 / 0.35));
-  animation-name: snow-fall, snow-spin;
-}
-@keyframes snow-fall {
-  from {
-    transform: translate(0, calc(-1 * var(--fall-top) - 4vh));
-  }
-  50% {
-    transform: translate(var(--drift), calc(50vh - var(--fall-top)));
-  }
-  to {
-    transform: translate(0, calc(104vh - var(--fall-top)));
-  }
-}
-@keyframes snow-spin {
-  to {
-    rotate: 360deg;
-  }
-}
-
-/* Fairy lights hanging under the header (an empty .fairy-lights span in StickyHeader). */
-.fairy-lights {
-  display: none;
-}
-[data-season="christmas"] .fairy-lights {
-  display: block;
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 24px;
-  pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='24'%3E%3Cpath d='M0 1 Q66 19 132 1' fill='none' stroke='%231f1a14' stroke-opacity='.35' stroke-width='1.2'/%3E%3Crect x='24.4' y='5.8' width='4' height='3.5' rx='1' fill='%233b3346'/%3E%3Cellipse cx='26.4' cy='12.8' rx='3.2' ry='4.4' fill='%23e0302f'/%3E%3Crect x='64' y='9' width='4' height='3.5' rx='1' fill='%233b3346'/%3E%3Cellipse cx='66' cy='16' rx='3.2' ry='4.4' fill='%23f5b81c'/%3E%3Crect x='103.6' y='5.8' width='4' height='3.5' rx='1' fill='%233b3346'/%3E%3Cellipse cx='105.6' cy='12.8' rx='3.2' ry='4.4' fill='%231f9d55'/%3E%3C/svg%3E")
-    repeat-x;
-  background-size: 132px 24px;
-}
-[data-season="christmas"] .fairy-lights::before,
-[data-season="christmas"] .fairy-lights::after {
+[data-season="christmas"] .festive-card::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background-size: 132px 24px;
-  background-repeat: repeat-x;
-  animation: festive-twinkle 1.8s ease-in-out infinite;
-}
-/* Glows: the red and green bulbs blink together, the gold one in between. */
-[data-season="christmas"] .fairy-lights::before {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='24'%3E%3Ccircle cx='26.4' cy='12.8' r='7.5' fill='%23ff5a4f' fill-opacity='.38'/%3E%3Ccircle cx='105.6' cy='12.8' r='7.5' fill='%2334d27b' fill-opacity='.38'/%3E%3Ccircle cx='25.4' cy='11.2' r='1.2' fill='%23fff' fill-opacity='.8'/%3E%3Ccircle cx='104.6' cy='11.2' r='1.2' fill='%23fff' fill-opacity='.8'/%3E%3C/svg%3E");
-}
-[data-season="christmas"] .fairy-lights::after {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='24'%3E%3Ccircle cx='66' cy='16' r='7.5' fill='%23ffd25e' fill-opacity='.45'/%3E%3Ccircle cx='65' cy='14.4' r='1.2' fill='%23fff' fill-opacity='.85'/%3E%3C/svg%3E");
-  animation-delay: -0.9s;
-}
-
-/* Candy-cane frame around event posters (EventCard, the top-events deck). */
-[data-season="christmas"] .festive-frame {
-  border: 4px solid transparent;
+  z-index: 5;
+  inset: 0 0 auto 0;
+  height: 36px;
+  pointer-events: none;
   background:
-    linear-gradient(#1f1a14, #1f1a14) padding-box,
-    repeating-linear-gradient(-45deg, #d42a2f 0 7px, #ffffff 7px 14px) border-box;
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2044%2028%27%3E%3Cdefs%3E%3Cfilter%20id%3D%27s%27%20x%3D%27-20%25%27%20y%3D%27-20%25%27%20width%3D%27140%25%27%20height%3D%27160%25%27%3E%3CfeDropShadow%20dx%3D%270%27%20dy%3D%271%27%20stdDeviation%3D%27.8%27%20flood-color%3D%27%231f1a14%27%20flood-opacity%3D%27.35%27%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cg%20filter%3D%27url(%23s)%27%3E%3Cpath%20d%3D%27M22%2015C18%209%2012%208%203%209.5C5.5%2011.5%204.5%2013.5%206.5%2015C4.5%2017%205.5%2019%208.5%2019.2C8.8%2021.4%2011%2022.4%2013.2%2021.3C15.5%2022.5%2018.5%2020.5%2022%2015Z%27%20fill%3D%27%231e6b3a%27%2F%3E%3Cpath%20d%3D%27M22%2015C26%209%2032%208%2041%209.5C38.5%2011.5%2039.5%2013.5%2037.5%2015C39.5%2017%2038.5%2019%2035.5%2019.2C35.2%2021.4%2033%2022.4%2030.8%2021.3C28.5%2022.5%2025.5%2020.5%2022%2015Z%27%20fill%3D%27%23257d45%27%2F%3E%3Cpath%20d%3D%27M21%2014.6C16%2012%2011%2011.4%206%2011.2M23%2014.6C28%2012%2033%2011.4%2038%2011.2%27%20stroke%3D%27%234fae6e%27%20stroke-width%3D%27.8%27%20fill%3D%27none%27%20stroke-linecap%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2718.6%27%20cy%3D%2715.6%27%20r%3D%273.4%27%20fill%3D%27%23d4232c%27%2F%3E%3Ccircle%20cx%3D%2725.4%27%20cy%3D%2715.6%27%20r%3D%273.4%27%20fill%3D%27%23c81f28%27%2F%3E%3Ccircle%20cx%3D%2722%27%20cy%3D%2711.4%27%20r%3D%273.4%27%20fill%3D%27%23e02a33%27%2F%3E%3Ccircle%20cx%3D%2717.6%27%20cy%3D%2714.5%27%20r%3D%27.9%27%20fill%3D%27%23fff%27%20fill-opacity%3D%27.85%27%2F%3E%3Ccircle%20cx%3D%2724.4%27%20cy%3D%2714.5%27%20r%3D%27.9%27%20fill%3D%27%23fff%27%20fill-opacity%3D%27.85%27%2F%3E%3Ccircle%20cx%3D%2721%27%20cy%3D%2710.3%27%20r%3D%27.9%27%20fill%3D%27%23fff%27%20fill-opacity%3D%27.85%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 50% 6px / 46px 29px no-repeat,
+    url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20300%2030%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%271%27%3E%3Cstop%20offset%3D%270%27%20stop-color%3D%27%23ffffff%27%2F%3E%3Cstop%20offset%3D%27.45%27%20stop-color%3D%27%23fbfcff%27%2F%3E%3Cstop%20offset%3D%27.8%27%20stop-color%3D%27%23eef2fa%27%2F%3E%3Cstop%20offset%3D%271%27%20stop-color%3D%27%23d9e1f0%27%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D%27b%27%20x%3D%27-5%25%27%20y%3D%27-30%25%27%20width%3D%27110%25%27%20height%3D%27180%25%27%3E%3CfeGaussianBlur%20stdDeviation%3D%271.8%27%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%27M0%200H300V9C298.56%2019%20293.16%2021%20290.64%2017C287.4%2016.5%20283.08%2015%20282%209C280.08%2016%20272.88%2018%20269.52%2014C265.2%2013.5%20259.44%2012%20258%209C255.12%2022%20244.32%2024%20239.28%2020C232.8%2019.5%20224.16%2018%20222%209C219.92%2017%20212.12%2019%20208.48%2015C203.8%2014.5%20197.56%2013%20196%209C192.96%2023%20181.56%2025%20176.24%2021C169.4%2020.5%20160.28%2019%20158%209C155.76%2018%20147.36%2020%20143.44%2016C138.4%2015.5%20131.68%2014%20130%209C126.96%2024%20115.56%2026%20110.24%2022C103.4%2021.5%2094.28%2020%2092%209C89.92%2016%2082.12%2018%2078.48%2014C73.8%2013.5%2067.56%2012%2066%209C63.44%2021%2053.84%2023%2049.36%2019C43.6%2018.5%2035.92%2017%2034%209C31.28%2017%2021.08%2019%2016.32%2015C10.2%2014.5%202.04%2013%200%209Z%27%20fill%3D%27%230b0814%27%20opacity%3D%27.38%27%20filter%3D%27url(%23b)%27%20transform%3D%27translate(0%202.5)%27%2F%3E%3Cpath%20d%3D%27M0%200H300V9C298.56%2019%20293.16%2021%20290.64%2017C287.4%2016.5%20283.08%2015%20282%209C280.08%2016%20272.88%2018%20269.52%2014C265.2%2013.5%20259.44%2012%20258%209C255.12%2022%20244.32%2024%20239.28%2020C232.8%2019.5%20224.16%2018%20222%209C219.92%2017%20212.12%2019%20208.48%2015C203.8%2014.5%20197.56%2013%20196%209C192.96%2023%20181.56%2025%20176.24%2021C169.4%2020.5%20160.28%2019%20158%209C155.76%2018%20147.36%2020%20143.44%2016C138.4%2015.5%20131.68%2014%20130%209C126.96%2024%20115.56%2026%20110.24%2022C103.4%2021.5%2094.28%2020%2092%209C89.92%2016%2082.12%2018%2078.48%2014C73.8%2013.5%2067.56%2012%2066%209C63.44%2021%2053.84%2023%2049.36%2019C43.6%2018.5%2035.92%2017%2034%209C31.28%2017%2021.08%2019%2016.32%2015C10.2%2014.5%202.04%2013%200%209Z%27%20fill%3D%27url(%23g)%27%2F%3E%3Cg%20fill%3D%27%23ffffff%27%3E%3Ccircle%20cx%3D%2748%27%20cy%3D%276%27%20r%3D%27.9%27%2F%3E%3Ccircle%20cx%3D%27121%27%20cy%3D%278%27%20r%3D%27.7%27%2F%3E%3Ccircle%20cx%3D%27176%27%20cy%3D%275%27%20r%3D%27.8%27%2F%3E%3Ccircle%20cx%3D%27243%27%20cy%3D%277%27%20r%3D%27.9%27%2F%3E%3Ccircle%20cx%3D%27279%27%20cy%3D%274%27%20r%3D%27.6%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 0 0 / 100% 26px no-repeat;
 }
 
 /* Gold glints (Festive.tsx <Sparkles/>). */
@@ -459,16 +391,6 @@
     transform: scale(1) rotate(45deg);
   }
 }
-@keyframes festive-twinkle {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.15;
-  }
-}
-
 /* ---------------------------------------------------------------
    Respect "reduce motion" settings: everything appears instantly.
    --------------------------------------------------------------- */

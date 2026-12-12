@@ -38,19 +38,19 @@ export default function EventCard({ event, index = 0 }: { event: EventCardData; 
       className="group animate-fade-up flex flex-col rounded-2xl transition duration-300 [@media(hover:hover)]:hover:-translate-y-1"
       style={{ animationDelay: `${Math.min(index, 8) * 50}ms` }}
     >
-      <div className="festive-frame relative aspect-[4/5] overflow-hidden rounded-2xl border border-ink/10 bg-ink transition-shadow duration-300 [@media(hover:hover)]:group-hover:shadow-[var(--shadow-lift)]">
+      <div className="festive-card relative aspect-[4/5] overflow-hidden rounded-2xl border border-ink/10 bg-ink transition-shadow duration-300 [@media(hover:hover)]:group-hover:shadow-[var(--shadow-lift)]">
         <div className="h-full w-full transition duration-500 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]">
           <EventCover title={event.title} category={event.category} imageUrl={event.imageUrl} size="md" showCategory={false} />
         </div>
 
         {/* Date stamp, like a ticket stub pinned to the poster. */}
-        <span className="absolute left-2 top-2 flex w-11 flex-col items-center overflow-hidden rounded-lg bg-paper text-center shadow-sm sm:left-3 sm:top-3 sm:w-12">
+        <span className="festive-pin absolute left-2 top-2 z-10 flex w-11 flex-col items-center overflow-hidden rounded-lg bg-paper text-center shadow-sm sm:left-3 sm:top-3 sm:w-12">
           <span className="w-full bg-brand-600 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white sm:text-[10px]">{d.month}</span>
           <span className="py-0.5 font-display text-lg font-semibold leading-tight text-ink sm:text-xl">{d.day}</span>
         </span>
 
         {tag && (
-          <span className={`absolute right-2 top-2 rounded-full px-2 py-1 text-[10.5px] font-semibold sm:right-3 sm:top-3 sm:text-[11px] ${tag.cls}`}>
+          <span className={`festive-pin absolute right-2 top-2 z-10 rounded-full px-2 py-1 text-[10.5px] font-semibold sm:right-3 sm:top-3 sm:text-[11px] ${tag.cls}`}>
             {tag.text}
           </span>
         )}
