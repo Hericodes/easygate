@@ -1,32 +1,57 @@
+import Image from "next/image";
 import Link from "next/link";
-import { LookIcon } from "./icons";
+import logoOnLight from "../../public/brand/logo.png";
+import logoTagline from "../../public/brand/logo-tagline.png";
+import logoOnDark from "../../public/brand/logo-on-dark.png";
+import logoWhite from "../../public/brand/logo-white.png";
 
-/** The flat purple tile with the magnifying-glass mark, on its own. */
+// The logo files are made from the artwork by scripts/build-brand.mjs.
+
+/** The magnifying glass with its two purple rays, on the logo's black tile (app icon style). */
 export function LogoMark({ size = "md" }: { size?: "sm" | "md" }) {
-  const box = size === "sm" ? "h-7 w-7 rounded-lg" : "h-9 w-9 rounded-[10px]";
-  const icon = size === "sm" ? "h-4 w-4" : "h-5 w-5";
+  const box = size === "sm" ? "h-7 w-7" : "h-9 w-9";
+  // eslint-disable-next-line @next/next/no-img-element -- a tiny SVG; nothing for the image optimizer to do
+  return <img src="/brand/mark.svg" alt="" aria-hidden className={`shrink-0 rounded-[10px] ${box}`} />;
+}
+
+/**
+ * The look4event wordmark.
+ * - `light`: for dark backgrounds (white letters)
+ * - `tagline`: with "Find • Discover • Attend"
+ * - `white`: all white, for photos and coloured covers
+ * Size it with a height class (`h-8`); the width follows.
+ */
+export function Wordmark({
+  className = "h-8",
+  light = false,
+  tagline = false,
+  white = false,
+  priority = false,
+}: {
+  className?: string;
+  light?: boolean;
+  tagline?: boolean;
+  white?: boolean;
+  priority?: boolean;
+}) {
+  const src = white ? logoWhite : light ? logoOnDark : tagline ? logoTagline : logoOnLight;
+  // object-contain: if a flex parent stretches the box, the logo keeps its shape (left-aligned).
   return (
-    <span className={`grid shrink-0 place-items-center bg-brand-600 text-white ${box}`}>
-      <LookIcon className={icon} strokeWidth={2.4} />
-    </span>
+    <Image
+      src={src}
+      alt="look4event"
+      priority={priority}
+      className={`w-auto max-w-full select-none object-contain object-left ${className}`}
+      draggable={false}
+    />
   );
 }
 
-/** The wordmark: "Look4Event" in the display serif, with the 4 as a purple italic numeral. */
-export function Wordmark({ className = "text-[22px]", light = false }: { className?: string; light?: boolean }) {
-  return (
-    <span className={`font-display font-semibold leading-none tracking-[-0.03em] ${light ? "text-page" : "text-ink"} ${className}`}>
-      Look<span className={`mx-[0.04em] italic ${light ? "text-brand-300" : "text-brand-600"}`}>4</span>Event
-    </span>
-  );
-}
-
-/** Logo mark and wordmark, linking home. */
+/** The wordmark, linking home (site header). */
 export default function Logo() {
   return (
-    <Link href="/" aria-label="Look4Event home" className="group flex items-center gap-2.5">
-      <LogoMark />
-      <Wordmark />
+    <Link href="/" aria-label="Look4Event home" className="flex shrink-0 items-center">
+      <Wordmark className="h-10 sm:h-11" priority />
     </Link>
   );
 }

@@ -13,16 +13,16 @@
 }
 
 @theme {
-  --color-brand-50: #f4effe;
-  --color-brand-100: #e9defd;
-  --color-brand-200: #d3befb;
-  --color-brand-300: #b393f8;
-  --color-brand-400: #9265f5;
-  --color-brand-500: #7a3df6;
-  --color-brand-600: #6415f5;
-  --color-brand-700: #5310cf;
-  --color-brand-800: #420da6;
-  --color-brand-900: #2e0a6e;
+  --color-brand-50: #f8f0ff;
+  --color-brand-100: #f0e0fe;
+  --color-brand-200: #e2c2fd;
+  --color-brand-300: #cd93fb;
+  --color-brand-400: #b65ff9;
+  --color-brand-500: #a634f8;
+  --color-brand-600: #9c0ef7;
+  --color-brand-700: #840bd6;
+  --color-brand-800: #6a09ad;
+  --color-brand-900: #4a0779;
   --color-ink: #1f1a14;
   --color-muted: #6e6558;
   --color-line: #e6dccd;
@@ -55,8 +55,8 @@
 
 :root {
   /* Kept as names for older classes; both are now the flat brand colour. */
-  --grad-primary: linear-gradient(#6415f5, #6415f5);
-  --grad-brand: linear-gradient(#6415f5, #6415f5);
+  --grad-primary: linear-gradient(#9c0ef7, #9c0ef7);
+  --grad-brand: linear-gradient(#9c0ef7, #9c0ef7);
   --shadow-card: 0 1px 0 rgb(31 26 20 / 0.04);
   --shadow-lift: 0 18px 40px -24px rgb(31 26 20 / 0.35);
 }
@@ -122,7 +122,7 @@
     color: #1f1a14;
   }
   :focus-visible {
-    outline: 2px solid #6415f5;
+    outline: 2px solid #9c0ef7;
     outline-offset: 2px;
   }
 }
@@ -163,7 +163,7 @@
 
   .btn-primary {
     color: #fff;
-    background-color: #6415f5;
+    background-color: #9c0ef7;
   }
   .btn-ghost {
     background-color: transparent;
@@ -182,7 +182,7 @@
   /* Hover only on devices with a mouse, so it doesn't "stick" after a tap. */
   @media (hover: hover) {
     .btn-primary:hover:not(:disabled) {
-      background-color: #5310cf;
+      background-color: #840bd6;
     }
     .btn-ghost:hover:not(:disabled) {
       border-color: #1f1a14;
@@ -226,7 +226,7 @@
     }
   }
   .input:focus {
-    border-color: #6415f5;
+    border-color: #9c0ef7;
     box-shadow: 0 0 0 3px rgb(100 21 245 / 0.12);
   }
   .input::placeholder {
@@ -279,7 +279,7 @@
     margin-top: 0.35rem;
   }
   .legal a {
-    color: #5310cf;
+    color: #840bd6;
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -290,10 +290,10 @@
    --------------------------------------------------------------- */
 /* Flat brand fill (the name is kept from the old gradient design). */
 @utility primary-gradient {
-  background-color: #6415f5;
+  background-color: #9c0ef7;
 }
 @utility brand-gradient {
-  background-color: #6415f5;
+  background-color: #9c0ef7;
 }
 /* Dark warm panel: the "night out" surface used for the hero and dark cards. */
 @utility hero-surface {
@@ -303,7 +303,7 @@
   background-size: auto;
 }
 @utility gradient-text {
-  color: #6415f5;
+  color: #9c0ef7;
 }
 @utility gradient-text-light {
   color: #e8c99b;

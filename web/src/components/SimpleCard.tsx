@@ -12,7 +12,7 @@ export default function SimpleCard({
 }) {
   return (
     <div className="animate-fade-up mx-auto max-w-md rounded-2xl border border-line bg-paper p-6 sm:p-9">
-      <Wordmark className="text-lg" />
+      <Wordmark className="h-9" />
       <h1 className="mt-6 text-3xl font-medium sm:text-4xl">{title}</h1>
       {text && <div className="mt-2 text-sm text-muted">{text}</div>}
       {children && <div className="mt-6">{children}</div>}

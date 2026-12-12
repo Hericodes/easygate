@@ -60,7 +60,7 @@ export default function AuthForm({
     <div className="animate-fade-up mx-auto grid max-w-5xl overflow-hidden rounded-2xl border border-line bg-paper lg:grid-cols-[1fr_1.05fr]">
       {/* Brand panel (large screens) */}
       <div className="hero-surface grain hidden p-10 text-page lg:flex lg:flex-col lg:justify-between">
-        <Wordmark light />
+        <Wordmark light tagline className="h-20" />
         <div>
           <p className="font-display text-5xl font-medium leading-[1.05]">
             {mode === "login" ? (

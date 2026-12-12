@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { prisma } from "@/lib/db";
 import { imageIdFromUrl, readImageBytes } from "@/lib/images";
 import { categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
+import { MARK_DATA_URL } from "@/lib/brand-mark";
 
 export const runtime = "nodejs";
 
@@ -304,36 +305,8 @@ function Brand({ label = "Tickets on Look4Event", small = false }: { label?: str
         border: "1px solid rgba(255,255,255,0.22)",
       }}
     >
-      <div
-        style={{
-          width: mark,
-          height: mark,
-          borderRadius: small ? 12 : 14,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "#6415f5",
-        }}
-      >
-        <svg
-          width={small ? 22 : 26}
-          height={small ? 22 : 26}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="#ffffff"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="10.5" cy="10.5" r="7" />
-          <path d="m15.6 15.6 5.4 5.4" />
-          <path
-            d="M10.5 7.2 11.35 9.65 13.8 10.5 11.35 11.35 10.5 13.8 9.65 11.35 7.2 10.5 9.65 9.65Z"
-            fill="#ffffff"
-            strokeWidth="1"
-          />
-        </svg>
-      </div>
+      {/* eslint-disable-next-line @next/next/no-img-element -- drawn by ImageResponse, not the browser */}
+      <img src={MARK_DATA_URL} width={mark} height={mark} alt="" style={{ borderRadius: small ? 12 : 14 }} />
       <div style={{ display: "flex", marginLeft: small ? 10 : 12, fontSize: small ? 23 : 26, color: "#ffffff" }}>{label}</div>
     </div>
   );

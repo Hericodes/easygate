@@ -1,5 +1,6 @@
 import FlyerImage from "./FlyerImage";
 import { categoryMeta } from "@/lib/format";
+import { Wordmark } from "./Logo";
 
 const TITLE_SIZE = { sm: "text-[12px] leading-tight", md: "text-[1.35rem] leading-[1.05] sm:text-2xl", lg: "text-4xl leading-[1.02] sm:text-5xl" } as const;
 const PAD = { sm: "p-2", md: "p-4", lg: "p-7" } as const;
@@ -42,7 +43,7 @@ export default function EventCover({
         <p className={`line-clamp-4 font-display font-medium tracking-[-0.02em] ${TITLE_SIZE[size]}`}>{title}</p>
       )}
       {size !== "sm" && (
-        <p className="font-display text-[11px] italic text-[#fbf3e6]/60 sm:text-xs">Look4Event</p>
+        <Wordmark white className="h-5 opacity-60 sm:h-6" />
       )}
     </div>
   );

@@ -7,7 +7,7 @@ export type SalesDay = { day: string; label: string; tickets: number; revenueKob
 const W = 640;
 const H = 200;
 const PAD = { top: 14, right: 8, bottom: 26, left: 34 };
-const BAR = "#6415f5"; // brand purple; passes contrast against the card surface
+const BAR = "#9c0ef7"; // brand purple; passes contrast against the card surface
 const naira = (k: number) =>
   new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(k / 100);
 

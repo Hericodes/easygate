@@ -5,8 +5,8 @@ export default function Footer() {
   return (
     <footer className="mx-auto max-w-6xl px-4 pb-28 pt-16 text-sm text-muted sm:pb-12">
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-baseline gap-3">
-          <Wordmark className="text-lg" />
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Wordmark className="h-10" />
           <p>© {new Date().getFullYear()} · Made for OOU, Ago-Iwoye</p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5">

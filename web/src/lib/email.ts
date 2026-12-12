@@ -74,7 +74,7 @@ ${
 }
 ${
   input.button
-    ? `<tr><td style="padding:16px 28px 8px"><a href="${esc(url(input.button.href))}" style="display:inline-block;background:#6415f5;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${esc(input.button.label)}</a></td></tr>`
+    ? `<tr><td style="padding:16px 28px 8px"><a href="${esc(url(input.button.href))}" style="display:inline-block;background:#9c0ef7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${esc(input.button.label)}</a></td></tr>`
     : ""
 }
 <tr><td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#6e6558">${esc(
