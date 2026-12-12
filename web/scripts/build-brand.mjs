@@ -140,4 +140,35 @@ const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 });
     .png({ compressionLevel: 9 })
     .toFile(out("src/app/opengraph-image.png"));
   console.log("icons, splash and share image written");
+
+  // Partner credit: Avenz Lab's "A" (brand/avenz-lab-source.jpg, gold on black) as a one-colour mark in the
+  // footer's muted ink, on transparent, for the small "In partnership with" lines.
+  await partnerMark("brand/avenz-lab-source.jpg", "public/partners/avenz-lab.png", [0x6e, 0x65, 0x58]);
 })();
+
+/** A logo drawn light-on-black, turned into a single colour on transparent and trimmed. */
+async function partnerMark(src, file, colour) {
+  const { data, info } = await sharp(out(src)).raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H, channels: C } = info;
+  const buf = Buffer.alloc(W * H * 4);
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * C;
+      const lum = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      // Bright metal is solid; the black inlay and background drop out; edges stay soft.
+      const a = Math.max(0, Math.min(1, (lum - 28) / 50));
+      if (!a) continue;
+      const o = (y * W + x) * 4;
+      [buf[o], buf[o + 1], buf[o + 2], buf[o + 3]] = [...colour, Math.round(a * 255)];
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+  }
+  await sharp(buf, { raw: { width: W, height: H, channels: 4 } })
+    .extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 })
+    .resize({ height: 120 })
+    .png({ compressionLevel: 9 })
+    .toFile(out(file));
+  console.log(file, "written");
+}
+

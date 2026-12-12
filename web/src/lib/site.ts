@@ -19,5 +19,11 @@ export const SITE = {
   supportWhatsApp: process.env.SUPPORT_WHATSAPP?.trim() || "",
   /** The business behind the site, for the legal pages. */
   legalName: process.env.LEGAL_NAME?.trim() || "Look4Event",
+  /**
+   * The venture studio Look4Event is built with. A partner, not the owner: credited only in the footer, the
+   * About page, the organizer page and email footers; never in the logo, header, home page hero or tickets.
+   * Without a url the name shows as plain text.
+   */
+  partner: { name: "Avenz Lab", url: "" },
 };
 

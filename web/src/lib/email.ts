@@ -44,6 +44,13 @@ export async function sendEmail(email: Email): Promise<boolean> {
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** "Look4Event · In partnership with Avenz Lab", for every email's footer (the partner linked when we have its site). */
+function partnerLine() {
+  const { name, url } = SITE.partner;
+  const partner = url ? `<a href="${esc(url)}" style="color:#8a8073">${esc(name)}</a>` : esc(name);
+  return `${esc(SITE.name)} · In partnership with ${partner}`;
+}
+
 /**
  * A plain, readable email: heading, paragraphs, an optional button and an optional detail table.
  * Inline styles only, because email apps ignore stylesheets.
@@ -77,9 +84,10 @@ ${
     ? `<tr><td style="padding:16px 28px 8px"><a href="${esc(url(input.button.href))}" style="display:inline-block;background:#9c0ef7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${esc(input.button.label)}</a></td></tr>`
     : ""
 }
-<tr><td style="padding:16px 28px 24px;font-size:12px;line-height:1.5;color:#6e6558">${esc(
+<tr><td style="padding:16px 28px 6px;font-size:12px;line-height:1.5;color:#6e6558">${esc(
     input.footer ?? `Questions? Reply to this email or write to ${SITE.supportEmail}.`,
   )}</td></tr>
+<tr><td style="padding:0 28px 22px;font-size:11px;line-height:1.5;color:#8a8073">${partnerLine()}</td></tr>
 </table></td></tr></table></body></html>`;
   const text = [
     input.heading,
@@ -89,6 +97,7 @@ ${
     ...(input.button ? ["", `${input.button.label}: ${url(input.button.href)}`] : []),
     "",
     input.footer ?? `Questions? Write to ${SITE.supportEmail}.`,
+    `${SITE.name} · In partnership with ${SITE.partner.name}`,
   ].join("\n");
   return { html, text };
 }

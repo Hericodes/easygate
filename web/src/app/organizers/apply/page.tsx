@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import ApplyForm from "@/components/ApplyForm";
+import PartnerCredit from "@/components/PartnerCredit";
 import { CheckIcon, CreditCardIcon, ScanIcon, ShieldCheckIcon, TrendingUpIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +49,7 @@ export default async function ApplyPage() {
             </li>
           ))}
         </ul>
+        <PartnerCredit lead="Built in partnership with" end="." className="mt-8 border-t border-line pt-5" />
       </section>
 
       <aside className="card animate-fade-up self-start p-6" style={{ animationDelay: "150ms" }}>

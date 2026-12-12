@@ -28,6 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...organizers.map((id) => ({ url: `${base}/organizers/${id}`, changeFrequency: "weekly" as const, priority: 0.5 })),
     { url: `${base}/organizers/apply`, changeFrequency: "monthly", priority: 0.4 },
+    { url: `${base}/about`, changeFrequency: "yearly", priority: 0.3 },
     { url: `${base}/help`, changeFrequency: "monthly", priority: 0.4 },
     { url: `${base}/refunds`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${base}/terms`, changeFrequency: "yearly", priority: 0.2 },
