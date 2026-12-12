@@ -10,6 +10,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import Intro, { useIntro } from "../components/Intro";
 import { AuthProvider, useAuth } from "../context/auth";
 import { colors, fonts } from "../theme";
 
@@ -25,20 +26,28 @@ export default function RootLayout() {
     Geist_700Bold,
   });
 
+  const intro = useIntro();
+
+  // First open: the launch screen hands over to the intro, which plays while the app loads beneath it.
+  useEffect(() => {
+    if (intro.state === "show") void SplashScreen.hideAsync();
+  }, [intro.state]);
+
   return (
     <AuthProvider>
-      <StatusBar style="dark" />
-      {fontsLoaded || fontError ? <RootStack /> : null}
+      <StatusBar style={intro.state === "show" ? "light" : "dark"} />
+      {fontsLoaded || fontError ? <RootStack introChecking={intro.state === "checking"} /> : null}
+      {intro.state === "show" && <Intro onDone={intro.finish} />}
     </AuthProvider>
   );
 }
 
-function RootStack() {
+function RootStack({ introChecking }: { introChecking: boolean }) {
   const { user, loading } = useAuth();
 
   useEffect(() => {
-    if (!loading) void SplashScreen.hideAsync();
-  }, [loading]);
+    if (!loading && !introChecking) void SplashScreen.hideAsync();
+  }, [loading, introChecking]);
 
   if (loading) return null;
   const signedIn = Boolean(user);

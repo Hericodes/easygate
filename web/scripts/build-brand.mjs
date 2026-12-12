@@ -93,7 +93,7 @@ function markSvg({ size, markHeight, background, rounded = 0 }) {
   const bg = background ? `<rect width="${size}" height="${size}" rx="${rounded}" fill="${background}"/>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${bg}` +
     `<g transform="translate(${size / 2} ${size / 2}) scale(${s.toFixed(4)}) translate(${-cx} ${-cy})">` +
-    `<line x1="${C[0] + 58 * 0.7071}" y1="${C[1] + 58 * 0.7071}" x2="318" y2="422" stroke="#fff" stroke-width="20" stroke-linecap="round"/>` +
+    `<line x1="${C[0] + 66 * 0.7071}" y1="${C[1] + 66 * 0.7071}" x2="318" y2="422" stroke="#fff" stroke-width="20" stroke-linecap="round"/>` +
     `<circle cx="${C[0]}" cy="${C[1]}" r="58" fill="none" stroke="#fff" stroke-width="17"/>` +
     `<path d="${arc(35, 172, 268)}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>` +
     ray([281.7, 218.3, 7.5], [273.8, 259.5, 4.5]) +
@@ -126,10 +126,11 @@ const png = (svg) => sharp(Buffer.from(svg)).png({ compressionLevel: 9 });
   // Maskable: Android crops to a circle, so the mark stays inside the middle 60%.
   await png(tile(512, 250)).toFile(out("public/icons/icon-maskable-512.png"));
 
-  // Mobile app (Expo): store icon, Android adaptive foreground (transparent), splash (the full logo).
+  // Mobile app (Expo): store icon, Android adaptive foreground (transparent), and the launch screen: the
+  // magnifying glass alone, because the logo intro (mobile/assets/intro.mp4) starts from it.
   await png(tile(1024, 640)).toFile(out("../mobile/assets/icon.png"));
   await png(markSvg({ size: 1024, markHeight: 470 })).toFile(out("../mobile/assets/adaptive-icon.png"));
-  await sharp(onDark).resize({ width: 1024 }).png({ compressionLevel: 9 }).toFile(out("../mobile/assets/splash-icon.png"));
+  await png(markSvg({ size: 512, markHeight: 400 })).toFile(out("../mobile/assets/splash-icon.png"));
 
   // The picture shown when look4event.com is shared (WhatsApp, X, ...): the logo on black.
   const logo = await sharp(onDark).resize({ width: 860 }).toBuffer();
