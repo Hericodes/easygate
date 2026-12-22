@@ -54,7 +54,7 @@ npx expo export --platform android    # bundles the app, to catch build errors
 - **Explore:** upcoming events with search, type filters, endless scrolling and pull to refresh.
 - **Event page:** flyer, details, organizer (follow/unfollow), save with the heart, ticket types with what's left,
   quantity (up to 10 per order and the event's per-person limit). Cancelled and ended events can't be bought.
-- **Buying:** free tickets go straight to My tickets. Paid tickets open Paystack in an in-app browser; when you come
+- **Buying:** free tickets go straight to My tickets. Paid tickets open the secure checkout in an in-app browser; when you come
   back, the app checks the order every 2 seconds for up to a minute and shows paid, failed, refunded or still processing.
   Seats are held for 15 minutes. Errors from the API (sold out, per-person limit, confirm your email) are shown as sent.
 - **My tickets:** upcoming and past, a large QR code per ticket (the screen stays on while it's open), status
@@ -78,7 +78,7 @@ src/
     _layout.tsx        Fonts, auth provider, and which screens need you signed in
     (tabs)/            Explore, My tickets, Saved, Scan, Profile
     event/[slug].tsx   Event page and buying
-    payment/[reference].tsx  Paystack checkout and payment status
+    payment/[reference].tsx  Checkout and payment status
     ticket/[code].tsx  One ticket with its QR code and "Send to a friend"
     scanner/[eventId].tsx    Door scanner
   components/          Shared UI (buttons, fields, cards, event card)

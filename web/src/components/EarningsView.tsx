@@ -15,9 +15,9 @@ const lagosDay = (d: Date) => d.toLocaleDateString("en-NG", { timeZone: "Africa/
 const expectedBy = (d: Date) => new Date(d.getTime() + PAYOUT_PROMISE_HOURS * 3600e3);
 
 const CHIP: Record<string, { label: string; cls: string }> = {
-  PENDING: { label: "Processing", cls: "bg-amber-50 text-amber-800 ring-amber-200" },
+  PENDING: { label: "Requested", cls: "bg-amber-50 text-amber-800 ring-amber-200" },
   SUCCESS: { label: "Paid", cls: "bg-emerald-50 text-emerald-800 ring-emerald-200" },
-  FAILED: { label: "Didn't go through", cls: "bg-red-50 text-red-800 ring-red-200" },
+  FAILED: { label: "Declined", cls: "bg-red-50 text-red-800 ring-red-200" },
   REVERSED: { label: "Returned by bank", cls: "bg-red-50 text-red-800 ring-red-200" },
 };
 
@@ -61,7 +61,7 @@ export default function EarningsView({
           </div>
           <dl className="mt-8 space-y-3 border-t border-paper/15 pt-5 text-sm">
             <Row label="Unlocks when your events end" value={money(balance.upcomingKobo)} />
-            <Row label="Processing" value={money(balance.pendingKobo)} />
+            <Row label="Requested, on its way" value={money(balance.pendingKobo)} />
             <Row label="Paid to your bank" value={money(paidKobo)} />
             <div className="border-t border-paper/15 pt-3">
               <Row label="Total earned" value={money(balance.earnedKobo + balance.splitKobo)} />
@@ -93,8 +93,8 @@ export default function EarningsView({
       <ol className="grid divide-y divide-line rounded-2xl border border-line bg-paper/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[
           ["Your event ends", "Its ticket money moves into Available to withdraw."],
-          ["You withdraw", "Choose an amount. It shows as Processing while Paystack sends it."],
-          ["You get paid", `It reaches your bank within ${PAYOUT_PROMISE_HOURS} hours and changes to Paid. We email you.`],
+          ["You request a payout", "Choose an amount. It shows as Requested while Look4Event sends it to your bank."],
+          ["You get paid", `We send it within ${PAYOUT_PROMISE_HOURS} hours and it changes to Paid. We email you.`],
         ].map(([title, text], i) => (
           <li key={title} className="flex gap-3 px-4 py-3 sm:py-4">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{i + 1}</span>
@@ -138,7 +138,7 @@ export default function EarningsView({
                   )}
                   {failed && (
                     <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
-                      The money is back in your balance, so you can withdraw it again.
+                      The money is back in your balance, so you can request it again.
                       {p.failureReason ? ` Reason: ${p.failureReason}.` : ""}
                     </p>
                   )}
@@ -212,11 +212,11 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Requested → Processing → Paid, for a withdrawal Paystack hasn't confirmed yet. */
+/** Requested → Sending → Paid, for a payout Look4Event hasn't sent yet. */
 function Tracker({ expected }: { expected: Date }) {
   const steps = [
     { label: "Requested", state: "done" },
-    { label: "Processing", state: "now" },
+    { label: "Sending", state: "now" },
     { label: "Paid", state: "next" },
   ] as const;
   return (
@@ -239,7 +239,7 @@ function Tracker({ expected }: { expected: Date }) {
         ))}
       </ol>
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-        <ClockIcon className="h-3.5 w-3.5" /> Expected by {lagos(expected)}. You&apos;ll see Paid here as soon as Paystack confirms.
+        <ClockIcon className="h-3.5 w-3.5" /> Expected by {lagos(expected)}. You&apos;ll see Paid here, and get an email, as soon as it&apos;s sent.
       </p>
     </div>
   );

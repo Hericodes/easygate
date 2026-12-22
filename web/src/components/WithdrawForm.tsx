@@ -13,7 +13,7 @@ const lagos = (d: Date) =>
 
 /**
  * Withdraw available earnings: type an amount, review it, confirm. The withdrawal then shows as
- * "Processing" until Paystack confirms the bank received it.
+ * "Requested" until Look4Event sends it and marks it Paid.
  */
 export default function WithdrawForm({
   availableKobo,
@@ -56,7 +56,7 @@ export default function WithdrawForm({
     setLoading(false);
     if (!res.ok) {
       setStep("enter");
-      return setError(body.error ?? "Couldn't start the withdrawal. Try again.");
+      return setError(body.error ?? "Couldn't request the payout. Try again.");
     }
     setSent({ amountKobo: naira * 100, by: new Date(Date.now() + PAYOUT_PROMISE_HOURS * 3600e3) });
     setStep("done");
@@ -68,14 +68,14 @@ export default function WithdrawForm({
     return (
       <div role="status" className="animate-pop text-center">
         <CircleCheckIcon className="mx-auto h-12 w-12 text-accent" />
-        <p className="mt-3 font-display text-2xl font-semibold text-ink">Withdrawal started</p>
+        <p className="mt-3 font-display text-2xl font-semibold text-ink">Payout requested</p>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-          <span className="font-semibold text-ink">{money(sent.amountKobo)}</span> is processing. You&apos;ll receive it in your bank
+          <span className="font-semibold text-ink">{money(sent.amountKobo)}</span> is on its way. We&apos;ll send it to your bank
           within {PAYOUT_PROMISE_HOURS} hours, by <span className="font-semibold text-ink">{lagos(sent.by)}</span> at the latest.
         </p>
         <p className="mx-auto mt-2 max-w-sm text-xs text-muted">
-          It shows as <span className="font-semibold">Processing</span> below and changes to <span className="font-semibold">Paid</span>{" "}
-          once Paystack confirms it reached your bank. We&apos;ll email you too.
+          It shows as <span className="font-semibold">Requested</span> below and changes to <span className="font-semibold">Paid</span>{" "}
+          as soon as we&apos;ve sent it. We&apos;ll email you too.
         </p>
         <button type="button" onClick={() => setStep("enter")} className="btn-ghost mt-4">
           Done
@@ -150,7 +150,7 @@ export default function WithdrawForm({
             <ChevronLeftIcon className="h-4 w-4" /> Back
           </button>
           <button type="button" onClick={confirmWithdrawal} disabled={loading} className="btn-primary flex-1">
-            {loading ? "Starting withdrawal…" : `Confirm withdrawal`}
+            {loading ? "Requesting…" : `Request payout`}
           </button>
         </div>
       </div>

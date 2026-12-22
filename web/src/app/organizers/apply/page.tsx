@@ -8,7 +8,7 @@ import { CheckIcon, CreditCardIcon, ScanIcon, ShieldCheckIcon, TrendingUpIcon } 
 export const dynamic = "force-dynamic";
 
 const PERKS = [
-  { Icon: CreditCardIcon, title: "Sell tickets online", text: "Students pay with card, transfer or USSD through Paystack." },
+  { Icon: CreditCardIcon, title: "Sell tickets online", text: "Students pay online at a secure checkout run by Avenz Lab, our payment partner." },
   { Icon: ShieldCheckIcon, title: "No fake tickets", text: "Every ticket has a unique QR code that works only once." },
   { Icon: ScanIcon, title: "Scan at the gate", text: "Check guests in with your phone camera." },
   { Icon: TrendingUpIcon, title: "Track sales live", text: "See tickets sold, revenue and attendance in your dashboard." },

@@ -16,7 +16,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         Open <Link href="/tickets/history">Order history</Link>. If the order says <em>Paying now</em>, tap <em>Check payment</em>{" "}
-        and we ask Paystack again. If you were charged and it still has no ticket after 15 minutes, send us the order reference below
+        and we check the payment again. If you were charged and it still has no ticket after 15 minutes, send us the order reference below
         and we&apos;ll sort it out or refund you.
       </>
     ),

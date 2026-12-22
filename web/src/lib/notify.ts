@@ -353,22 +353,26 @@ export async function sendWithdrawalUpdate(payoutId: string) {
   if (!p || p.kind !== "WITHDRAWAL") return;
   const first = p.organizer.name.split(" ")[0];
   const amount = money(p.amountKobo);
+  const reason = p.failureReason ? ` Reason: ${p.failureReason.replace(/\.$/, "")}.` : "";
   const [subject, heading, para] =
     p.status === "SUCCESS"
-      ? [`Withdrawal paid: ${amount}`, `${amount} has been paid to your bank`, `Hi ${first}, Paystack has confirmed your withdrawal was paid into your bank account.`]
+      ? [`Payout sent: ${amount}`, `${amount} has been sent to your bank`, `Hi ${first}, we've sent your payout to your bank account. Most banks show it within minutes; some take a few hours.`]
       : p.status === "PENDING"
         ? [
-            `Withdrawal processing: ${amount}`,
-            `Your withdrawal of ${amount} is processing`,
-            `Hi ${first}, you'll receive it in your bank account within ${PAYOUT_PROMISE_HOURS} hours, often sooner. We'll email you again as soon as it's paid.`,
+            `Payout requested: ${amount}`,
+            `We've got your payout request for ${amount}`,
+            `Hi ${first}, we'll send it to your bank account within ${PAYOUT_PROMISE_HOURS} hours, often sooner, and email you as soon as it's sent.`,
           ]
-        : [`Withdrawal didn't go through: ${amount}`, `Your withdrawal of ${amount} didn't go through`, `Hi ${first}, the money is back in your Look4Event balance, so you can try again. ${p.failureReason ? `Reason: ${p.failureReason}.` : ""}`];
+        : p.status === "REVERSED"
+          ? [`Payout returned: ${amount}`, `Your bank sent back the payout of ${amount}`, `Hi ${first}, the money is back in your Look4Event balance. Check your bank account details, then request it again.${reason}`]
+          : [`Payout request declined: ${amount}`, `Your payout request for ${amount} wasn't sent`, `Hi ${first}, the money is back in your Look4Event balance, so you can request it again.${reason}`];
   const { html, text } = layout({
     heading,
-    paragraphs: [para, "If you didn't ask for this withdrawal, change your password now and contact Look4Event support."],
+    paragraphs: [para, "If you didn't ask for this payout, change your password now and contact Look4Event support."],
     details: [
       ["Amount", amount],
       ...(p.note ? [["Account", p.note.replace(/^To /, "")] as [string, string]] : []),
+      ...(p.status === "SUCCESS" && p.reference ? [["Transfer reference", p.reference] as [string, string]] : []),
     ],
     button: { label: "See your earnings", href: "/organizer/payouts" },
   });
@@ -383,7 +387,7 @@ export async function sendPayoutAccountChanged(userId: string, holdHours: number
   const { html, text } = layout({
     heading: "Your payout bank account was changed",
     paragraphs: [
-      `Hi ${user.name.split(" ")[0]}, withdrawals will now go to the account below. For your security, it can receive withdrawals after ${holdHours} hours.`,
+      `Hi ${user.name.split(" ")[0]}, payouts will now go to the account below. For your security, it can receive payouts after ${holdHours} hours.`,
       "If you didn't make this change, change your password now and contact Look4Event support straight away.",
     ],
     details: [

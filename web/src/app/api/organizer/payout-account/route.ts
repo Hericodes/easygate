@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { createTransferRecipient, listBanks, paystackEnabled, resolveAccount } from "@/lib/paystack";
+import { listBanks, resolveAccount } from "@/lib/banks";
 import { later } from "@/lib/later";
 import { sendPayoutAccountChanged } from "@/lib/notify";
 import { ACCOUNT_HOLD_HOURS } from "@/lib/withdrawals";
@@ -26,9 +26,9 @@ const schema = z.object({
 });
 
 /**
- * Looks up or saves the payout account. Saving checks the account name with the bank and, with Paystack
- * set up, registers it as a transfer recipient so withdrawals can be sent there. A changed account
- * can't receive withdrawals for 24 hours, and the organizer is emailed about the change.
+ * Looks up or saves the payout account. Saving checks the account name with the bank (through the Avenz hub), so
+ * admins pay the right person. A changed account can't receive payouts for 24 hours, and the organizer is emailed
+ * about the change.
  */
 export async function PUT(req: Request) {
   try {
@@ -39,39 +39,30 @@ export async function PUT(req: Request) {
 
     const bank = (await listBanks()).find((b) => b.code === bankCode);
     if (!bank) return jsonError("Choose your bank from the list");
-    let accountName: string;
+    let accountName: string | null;
     try {
       accountName = await resolveAccount(accountNumber, bankCode);
-    } catch {
-      return jsonError("We couldn't find that account. Check the number and the bank.");
+    } catch (err) {
+      console.error("Account lookup failed", err instanceof Error ? `${err.name}: ${err.message}` : err);
+      return jsonError("We couldn't check that account right now. Try again in a minute.", 502);
     }
+    if (!accountName) return jsonError("We couldn't find that account. Check the number and the bank.");
     if (lookupOnly) return NextResponse.json({ accountName });
 
     const existing = await prisma.payoutAccount.findUnique({ where: { userId: user.id } });
-    const same = existing && existing.bankCode === bankCode && existing.accountNumber === accountNumber && (existing.recipientCode || !paystackEnabled());
-    if (same) return NextResponse.json({ account: existing });
-
-    let recipientCode: string | null = null;
-    if (paystackEnabled()) {
-      try {
-        recipientCode = await createTransferRecipient({ name: accountName, accountNumber, bankCode });
-      } catch (err) {
-        console.error("Paystack transfer recipient failed", err);
-        return jsonError("Paystack couldn't set up withdrawals to this account. Check the details, or try again later.", 502);
-      }
-    }
-    // A new or changed account restarts the 24-hour hold (via updatedAt). Re-saving the same account only to
-    // set up withdrawals keeps its old updatedAt, so it isn't held. subaccountCode is cleared: no more splits.
+    // A new or changed account restarts the 24-hour hold (via updatedAt); the same account saved again keeps it.
     const unchanged = existing && existing.bankCode === bankCode && existing.accountNumber === accountNumber;
+    if (unchanged && existing.accountName === accountName) return NextResponse.json({ account: existing });
     const account = await prisma.payoutAccount.upsert({
       where: { userId: user.id },
-      create: { userId: user.id, bankCode, bankName: bank.name, accountNumber, accountName, recipientCode },
+      create: { userId: user.id, bankCode, bankName: bank.name, accountNumber, accountName },
       update: {
         bankCode,
         bankName: bank.name,
         accountNumber,
         accountName,
-        recipientCode,
+        // No Paystack transfer recipients or split subaccounts any more: admins pay out by hand.
+        recipientCode: null,
         subaccountCode: null,
         ...(unchanged ? { updatedAt: existing.updatedAt } : {}),
       },

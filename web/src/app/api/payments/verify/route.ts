@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { releaseOrder } from "@/lib/tickets";
-import { confirmPayment } from "@/lib/payments";
-import { verifyTransaction } from "@/lib/paystack";
-import { confirmActivation, failActivation, isActivationReference } from "@/lib/activation";
+import { syncPayment } from "@/lib/payments";
+import { isActivationReference } from "@/lib/activation";
 
-/** Paystack redirects the buyer here after checkout (?reference=...). */
+/**
+ * The Avenz hub sends the buyer back here after its checkout (?product_ref=…&status=success|pending|failed|cancelled).
+ * The status in the link is never trusted: the payment is checked with the hub before anything changes.
+ */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const reference = url.searchParams.get("reference") ?? url.searchParams.get("trxref");
+  const reference = url.searchParams.get("product_ref") ?? url.searchParams.get("reference");
   const back = (path: string) => NextResponse.redirect(new URL(path, url.origin));
   if (!reference) return back("/tickets?error=missing-reference");
+  // The buyer left without paying (cancelled, or the checkout failed): free the seats now if the hub agrees.
+  const gaveUp = ["cancelled", "failed"].includes(url.searchParams.get("status") ?? "");
 
   try {
     if (isActivationReference(reference)) {
@@ -19,31 +22,28 @@ export async function GET(req: Request) {
       if (!activation) return back("/organizer?error=payment-not-found");
       const page = `/organizer/events/${activation.eventId}`;
       if (activation.status === "PAID") return back(`${page}?fee=paid`);
-      const tx = await verifyTransaction(reference);
-      if (tx.status !== "success") {
-        await failActivation(reference);
-        return back(`${page}?fee=failed`);
-      }
-      const result = await confirmActivation(reference, tx.amount);
-      return back(`${page}?fee=${result.ok ? "paid" : "failed"}`);
+      const outcome = await syncPayment(reference, { gaveUp });
+      if (outcome.kind === "paid") return back(`${page}?fee=${outcome.result.ok ? "paid" : "failed"}`);
+      // Still being confirmed: the page updates once the hub's webhook arrives.
+      if (outcome.kind === "pending" && !gaveUp) return back(page);
+      return back(`${page}?fee=failed`);
     }
 
     const order = await prisma.order.findUnique({ where: { reference } });
     if (!order) return back("/tickets?error=order-not-found");
     if (order.status === "PAID") return back(`/tickets?ref=${reference}`);
 
-    const tx = await verifyTransaction(reference);
-    if (tx.status !== "success") {
-      // Not paid (failed or abandoned): free the held seats. If Paystack later reports a success,
-      // the webhook still issues the tickets (or refunds if the seats are gone).
-      await releaseOrder(reference);
-      return back("/tickets?error=payment-failed");
+    const outcome = await syncPayment(reference, { gaveUp });
+    if (outcome.kind === "paid") {
+      const r = outcome.result;
+      if (r.ok) return back(`/tickets?ref=${reference}`);
+      return back(`/tickets?error=${"reason" in r && r.reason === "cancelled" ? "event-cancelled" : "sold-out"}`);
     }
-    const result = await confirmPayment(reference, tx.amount);
-    if (result.ok) return back(`/tickets?ref=${reference}`);
-    return back(`/tickets?error=${result.reason === "cancelled" ? "event-cancelled" : "sold-out"}`);
+    // Still being confirmed (e.g. a bank transfer): the ticket appears as soon as the hub's webhook arrives.
+    if (outcome.kind === "pending" && !gaveUp) return back("/tickets?error=verify-failed");
+    return back("/tickets?error=payment-failed");
   } catch (err) {
-    console.error(err);
+    console.error("PAYMENT RETURN CHECK FAILED", reference, err instanceof Error ? `${err.name}: ${err.message}` : err);
     return back("/tickets?error=verify-failed");
   }
 }

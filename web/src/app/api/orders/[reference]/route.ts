@@ -5,7 +5,7 @@ import { jsonError } from "@/lib/api";
 
 /**
  * One of your orders by payment reference: its status and tickets. The mobile app polls this after
- * Paystack's checkout closes. status: PENDING | PAID | FAILED | EXPIRED | REFUND_PENDING | REFUNDED
+ * the checkout closes. status: PENDING | PAID | FAILED | EXPIRED | REFUND_PENDING | REFUNDED
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ reference: string }> }) {
   const user = await getCurrentUser();

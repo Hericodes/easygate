@@ -1,7 +1,7 @@
 # Look4Event
 
 Students at **OOU (Olabisi Onabanjo University)** discover campus events (parties, concerts, programs) and get their tickets in seconds.
-Verified organizers create events, sell tickets through Paystack, and scan guests in at the door.
+Verified organizers create events, sell tickets through the Avenz Lab payment hub, and scan guests in at the door.
 
 Campuses are listed in `web/src/lib/campus.ts`. Adding a school is one line there; campus pickers appear once there's more than one.
 
@@ -68,8 +68,10 @@ Demo accounts (password `password123`):
    | `DATABASE_URL` | Production database, pooled connection string |
    | `DATABASE_URL_UNPOOLED` | Production database, direct connection string (optional with Neon: worked out from `DATABASE_URL`) |
    | `AUTH_SECRET` | A new long random string, 32+ characters (not the dev one). The build refuses to deploy without it |
-   | `PAYSTACK_SECRET_KEY` | `sk_test_…` to test payments, `sk_live_…` for real money |
-   | `PAYSTACK_WEBHOOK_SECRET` | Webhook signing secret (`whsec_…`) from Paystack → Developers → API configuration, same mode as the key |
+   | `AVENZ_BASE_URL` | The Avenz hub's address: the test hub with an `avz_test_` key, the live hub with an `avz_live_` key |
+   | `AVENZ_PRODUCT_ID` | `look4event` |
+   | `AVENZ_API_KEY`, `AVENZ_WEBHOOK_SECRET` | Shown once by the hub when the product is registered |
+   | `AVENZ_LIVE_APPROVED` | `true` only when taking real money with a live key |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Same as local (optional) |
    | `APP_URL` | Optional, e.g. `https://look4event.vercel.app` |
    | `CRON_SECRET` | A long random string. Protects the daily job (see below) |
@@ -83,14 +85,12 @@ Demo accounts (password `password123`):
 4. Deploy. Every deploy runs `npm run vercel-build`, which applies database migrations, then builds.
 5. After the first deploy:
    - Add `https://YOUR-DOMAIN/api/auth/google/callback` to the Google OAuth client's redirect URIs.
-   - Set the Paystack webhook URL to `https://YOUR-DOMAIN/api/payments/webhook` (the exact main domain: Paystack
-     doesn't follow redirects) and subscribe it to the **Transactions** and **Refund** events. The site acts on
-     `charge.success`, `refund.processed` and `refund.failed`, and checks the `Paystack-Signature` header
-     (with `PAYSTACK_WEBHOOK_SECRET`) or the older `x-paystack-signature` (with the secret key).
+   - On the Avenz hub's admin, the product's webhook URL is `https://YOUR-DOMAIN/api/webhooks/avenz` and its success
+     and cancel URLs are `https://YOUR-DOMAIN/api/payments/verify` (the exact main domain).
    - Sign up on the live site, then make yourself admin (see above, using the production database URL).
 
 A daily job (`/api/cron/daily`, 08:00 UTC, set in `web/vercel.json`) releases expired seat holds, retries refunds
-Paystack didn't accept, clears old rate-limit rows and emails "your event is tomorrow" reminders.
+the payment hub didn't accept or lost, clears old rate-limit rows and emails "your event is tomorrow" reminders.
 
 Every push to `main` deploys automatically. Servers run in Cleveland, US (`web/vercel.json`), next to the Neon database;
 keep the database and the servers in the same region.
@@ -109,39 +109,42 @@ keep the database and the servers in the same region.
 If a Google email matches an existing account, Google is linked to it. Otherwise a new student account is created.
 Google-only accounts can add a password later on the Account page.
 
-## Payments (Paystack)
+## Payments (Avenz Lab payment hub)
+
+Avenz Lab, Look4Event's payment partner, takes the money through its payment hub (which runs the Paystack or OPay
+checkout with Avenz Lab's own keys). Look4Event holds no payment-provider key.
 
 - **No key set (development):** paid tickets go to a mock checkout page with "simulate success / failure" buttons.
-- **Real payments:** put your secret key in `web/.env` as `PAYSTACK_SECRET_KEY` (use `sk_test_…` first).
-  In the Paystack dashboard, set the webhook URL to `{APP_URL}/api/payments/webhook`.
+- **Real payments:** set the `AVENZ_*` variables (see `web/.env.example`; use a test key on the test hub first).
+  The product is registered on the hub as a partner product, with the webhook and return URLs above.
 
-Tickets are issued only after the payment is verified with Paystack, either on the redirect back
-(`/api/payments/verify`) or by the webhook. Issuing is idempotent, so both can fire safely.
+Tickets are issued only after the payment is checked with the hub, either when the buyer comes back
+(`/api/payments/verify`) or when the hub's signed webhook arrives (`/api/webhooks/avenz`). The webhook is only a
+trigger: the site always asks the hub for the payment's real status. Issuing is idempotent, so both can fire safely.
 
 - **Fees** (set in `web/src/lib/pricing.ts`): buyers pay a **7% service fee** on top of each paid ticket, shown in
   every price; the organizer keeps the full ticket price. An event where every ticket is free costs the organizer
-  **₦500** to submit (paid through Paystack, once per event; a rejected event can be resubmitted without paying again).
+  **₦500** to submit (paid through the hub, once per event; a rejected event can be resubmitted without paying again).
 - **Seat holds:** starting checkout holds the seats for 15 minutes, so two people can never pay for the last seat.
   If a payment arrives after its hold ran out and the seats are gone, it's refunded automatically.
 - **Limits:** each event has a per-account ticket limit (default 10, set by the organizer). Free tickets need a confirmed email
   (once email is set up), so one person can't grab them all with throwaway accounts.
-- **Refunds** go through the Paystack API and always return everything the buyer paid (service fee included). Cancelling an
+- **Refunds** go through the hub's refund API and always return everything the buyer paid (service fee included). Cancelling an
   event refunds every paid order. If the organizer changes the start time or venue, earlier buyers get an **Ask for a refund**
   button (on the ticket and in Ticket history) until the event starts; requests wait under **Admin → Orders → Refund
   requests** to be approved or declined. Admins can also refund any order from there. Orders show "Refund on its way" until
-  Paystack's `refund.processed` webhook arrives.
-- **Withdrawals:** all ticket money lands in Look4Event's Paystack balance. Organizers add a bank account at
-  **/organizer/payouts** (the name is checked with the bank, and it's registered as a Paystack transfer recipient), then
-  withdraw for themselves: minimum ₦1,000, only money from events that have **ended** (so cancelled events can still be
-  refunded). Paystack sends it right away (organizers are told 24–48 hours); Look4Event pays the transfer fee. A new or
-  changed bank account can't receive withdrawals for 24 hours, and the organizer is emailed about every change and
-  withdrawal. Failed or reversed transfers put the money back; a daily check catches any missed webhook.
-  **Admin → Payouts** shows what's held, what's withdrawable and every withdrawal, and can record money sent outside the app.
-
-  Paystack setup for withdrawals (Settings → Preferences, and the webhook): Transfers enabled on the account, **OTP for
-  transfers turned off**, **Transfer approval off**, the webhook subscribed to the **Transfer** events (success, failed,
-  reversed), and enough money in the Paystack balance (Paystack settles card payments to the balance only if the
-  settlement setting keeps them there, rather than paying them out to your bank).
+  the hub confirms (`payment.refunded`). Each attempt has its own key, so a refund is never sent twice; if the hub
+  reports `payment.refund_failed` (or a daily check finds it never arrived), the order shows **Retry refund** and the
+  daily job tries again. A refund Avenz Lab makes from the hub's admin also voids the tickets here.
+- **Payouts (organiser requests, admin pays):** all ticket money lands in Avenz Lab's balance at the hub. Organizers add
+  a bank account at **/organizer/payouts** (the account name is checked with the bank through the hub), then request a
+  payout: minimum ₦1,000, only money from events that have **ended** (so cancelled events can still be refunded). The
+  amount is set aside at once, so it can't be requested twice. An admin sends the money by bank transfer outside the
+  app, then marks the request **Paid** with the transfer reference, or **Declines** it with a reason (the money goes back
+  to the balance). A paid payout the bank sends back can be marked **Returned by bank**. A new or changed bank account
+  can't receive payouts for 24 hours, and the organizer is emailed about every change and every step.
+  **Admin → Payouts** lists payout requests (oldest first, late ones flagged), what's held and what's available, and
+  can also record money sent outside the app.
 
 ## Email
 

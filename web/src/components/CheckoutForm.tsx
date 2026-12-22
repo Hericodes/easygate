@@ -7,7 +7,7 @@ import { buyerPrice, SERVICE_FEE_PERCENT, ticketFee } from "@/lib/pricing";
 
 type TT = { id: string; name: string; priceKobo: number; left: number };
 
-/** Ticket type, quantity and price breakdown, then hands off to the existing order + Paystack flow. */
+/** Ticket type, quantity and price breakdown, then hands off to the existing order + payment hub flow. */
 export default function CheckoutForm({
   ticketTypes,
   initialTypeId,
@@ -47,7 +47,7 @@ export default function CheckoutForm({
       setLoading(false);
       return setError(body.error ?? "Something went wrong. Please try again.");
     }
-    window.location.href = body.redirectUrl; // Paystack, or straight to your tickets for free events
+    window.location.href = body.redirectUrl; // the Avenz Lab checkout, or straight to your tickets for free events
   }
 
   return (
@@ -167,7 +167,7 @@ export default function CheckoutForm({
                 </>
               ) : (
                 <>
-                  <LockIcon className="h-4 w-4" /> Pay {money(total)} with Paystack
+                  <LockIcon className="h-4 w-4" /> Pay {money(total)} securely
                 </>
               )}
             </button>
@@ -177,7 +177,7 @@ export default function CheckoutForm({
           </div>
           <ul className="space-y-2.5 border-t border-line bg-page px-5 py-4 text-xs text-muted sm:px-6">
             <li className="flex items-center gap-2.5">
-              <LockIcon className="h-4 w-4 shrink-0 text-brand-600" /> Payments are processed securely by Paystack
+              <LockIcon className="h-4 w-4 shrink-0 text-brand-600" /> Payments are processed securely by Avenz Lab, our payment partner
             </li>
             <li className="flex items-center gap-2.5">
               <SmartphoneIcon className="h-4 w-4 shrink-0 text-brand-600" /> Pay with card, bank transfer or USSD

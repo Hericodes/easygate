@@ -130,7 +130,7 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       title: done ? `Refund sent for ${o.event.title}` : `Refund on its way for ${o.event.title}`,
       body: done
         ? `${naira(o.amountKobo)} is back with your bank. It can take a few days to show.`
-        : `We've asked Paystack to return ${naira(o.amountKobo)} to you. This usually takes up to 10 working days.`,
+        : `We've sent the refund of ${naira(o.amountKobo)} to your bank. This usually takes up to 10 working days.`,
       href: "/tickets/history",
       at: (done ? o.refundedAt : null) ?? o.refundRequestedAt ?? new Date(now),
     });

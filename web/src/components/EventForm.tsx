@@ -219,7 +219,7 @@ export default function EventForm({
         </p>
         {needsFee && (
           <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
-            <strong>Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</strong> You&apos;ll pay it with Paystack next; then an admin
+            <strong>Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</strong> You&apos;ll pay it online next; then an admin
             reviews your event. If it isn&apos;t approved, you can fix it and resubmit without paying again.
           </p>
         )}

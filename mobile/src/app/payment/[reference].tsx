@@ -15,7 +15,7 @@ const POLL_EVERY_MS = 2000;
 const POLL_FOR_MS = 60_000;
 
 /**
- * Opens Paystack's checkout in the in-app browser, then checks the order until it's paid or failed.
+ * Opens the checkout (Avenz Lab's payment hub) in the in-app browser, then checks the order until it's paid or failed.
  * Polling runs only while the app is on screen: on Android the browser opens on top without
  * telling us when it closes, so each return to the app starts a fresh minute of checking.
  */
@@ -134,7 +134,7 @@ export default function PaymentScreen() {
             Still processing
           </Title>
           <Muted style={{ textAlign: "center" }}>
-            We haven't heard back from Paystack yet. If you paid, your tickets will appear in My tickets as soon as the
+            We haven't heard back about your payment yet. If you paid, your tickets will appear in My tickets as soon as the
             payment is confirmed. If you didn't finish paying, your seats are held until the 15 minutes run out.
           </Muted>
           <Button title="Check again" onPress={startChecking} />

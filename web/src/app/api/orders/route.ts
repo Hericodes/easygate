@@ -4,7 +4,8 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { createOrder, releaseOrder } from "@/lib/tickets";
-import { initializeTransaction, paystackEnabled } from "@/lib/paystack";
+import { avenzEnabled, createAvenzPayment } from "@/lib/avenz";
+import { siteUrl } from "@/lib/site";
 import { getOrderHistory } from "@/lib/order-history";
 import { sendOrderReceipt } from "@/lib/notify";
 import { later } from "@/lib/later";
@@ -28,8 +29,8 @@ const schema = z.object({
 /**
  * Starts a purchase and holds the seats for 15 minutes. Returns { redirectUrl } to send the buyer to:
  * - free tickets: straight to /tickets
- * - paid + Paystack configured: Paystack checkout
- * - paid + no Paystack key (dev only): the mock checkout page
+ * - paid + the Avenz hub configured: the hub's checkout (Avenz Lab takes the payment for Look4Event)
+ * - paid + no hub (dev only): the mock checkout page
  */
 export async function POST(req: Request) {
   try {
@@ -51,21 +52,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ redirectUrl: `/tickets?ref=${order.reference}`, reference: order.reference });
     }
 
-    if (paystackEnabled()) {
-      const appUrl = process.env.APP_URL ?? new URL(req.url).origin;
+    if (avenzEnabled()) {
       try {
-        const tx = await initializeTransaction({
-          email: user.email,
-          amountKobo: order.amountKobo,
+        const payment = await createAvenzPayment({
           reference: order.reference,
-          callbackUrl: `${appUrl}/api/payments/verify`,
+          amountKobo: order.amountKobo,
+          description: `${quantity} × ${ticketType.name} · ${event.title}`,
+          customer: { name: user.name, email: user.email },
+          returnUrl: `${siteUrl()}/api/payments/verify`,
           metadata: { orderId: order.id, event: event.title, ticket: ticketType.name, quantity },
         });
-        return NextResponse.json({ redirectUrl: tx.authorization_url, reference: order.reference });
+        return NextResponse.json({ redirectUrl: payment.checkout_url, reference: order.reference });
       } catch (err) {
-        // Paystack didn't start the payment: give the seats back straight away.
+        // The hub didn't start the payment: give the seats back straight away.
         await releaseOrder(order.reference);
-        throw err;
+        console.error("ORDER PAYMENT START FAILED", err instanceof Error ? `${err.name}: ${err.message}` : err);
+        return jsonError("We couldn't start the payment. Nothing was charged; please try again.", 502);
       }
     }
 

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Terms of use · Look4Event" };
 // Plain-language draft. Have a lawyer review it, and fill in LEGAL_NAME, before relying on it.
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="10 December 2026">
+    <LegalPage title="Terms of use" updated="22 December 2026">
       <p>
         These terms apply when you use {SITE.name} (the website and app), run by {SITE.legalName} (&ldquo;we&rdquo;). By
         creating an account or buying a ticket you agree to them.
@@ -39,7 +39,7 @@ export default function TermsPage() {
 
       <h2>4. Payments and refunds</h2>
       <p>
-        Payments are processed by Paystack; we don&apos;t see or store your card details. Prices are in naira and include
+        Payments are taken by Avenz Lab, our payment partner, through a licensed payment processor (Paystack or OPay); we don&apos;t see or store your card details. Prices are in naira and include
         any fees shown at checkout. Refunds follow our <Link href="/refunds">refund policy</Link>.
       </p>
 
@@ -49,8 +49,8 @@ export default function TermsPage() {
         <li>Event details must be accurate. If you change the date, time or venue, ticket holders are told and may be refunded.</li>
         <li>If you cancel an event, every paid ticket is refunded. Money already paid out to you for refunded tickets may be deducted from future payouts or requested back.</li>
         <li>
-          {SITE.name} may keep a service fee from each paid ticket, shown on your payouts page. The rest is paid to the bank
-          account you add, either directly by Paystack or by us.
+          {SITE.name} may keep a service fee from each paid ticket, shown on your payouts page. The rest is paid by bank transfer
+          to the account you add, when you request a payout from your payouts page.
         </li>
         <li>You are responsible for your event complying with the law and with university rules, and for any permits.</li>
       </ul>

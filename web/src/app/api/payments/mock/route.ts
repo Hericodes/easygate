@@ -5,12 +5,12 @@ import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { releaseOrder } from "@/lib/tickets";
 import { confirmPayment } from "@/lib/payments";
-import { paystackEnabled } from "@/lib/paystack";
+import { avenzEnabled } from "@/lib/avenz";
 import { confirmActivation, failActivation, isActivationReference } from "@/lib/activation";
 
-/** Development-only stand-in for Paystack when no secret key is set. */
+/** Development-only stand-in for the payment hub when it isn't set up. */
 export async function POST(req: Request) {
-  if (process.env.NODE_ENV === "production" || paystackEnabled()) {
+  if (process.env.NODE_ENV === "production" || avenzEnabled()) {
     return jsonError("Not available", 404);
   }
   try {

@@ -94,7 +94,7 @@ describe("answering a refund request", () => {
     expect(order.amountKobo).toBe(2 * 214_000); // service fee included
     await decideRefundAsk(admin, order.id, true);
     const after = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: { tickets: true } });
-    expect(after.status).toBe("REFUNDED"); // instantly, without Paystack in tests
+    expect(after.status).toBe("REFUNDED"); // instantly, without the payment hub in tests
     expect(after.refundAskStatus).toBe("APPROVED");
     expect(after.tickets.every((t) => t.voidedAt)).toBe(true);
     await expect(decideRefundAsk(admin, order.id, true)).rejects.toThrow("already answered");

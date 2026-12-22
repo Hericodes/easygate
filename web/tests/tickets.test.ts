@@ -148,7 +148,7 @@ describe("refunds", () => {
     const { order } = await createOrder({ user: await makeUser(), ticketTypeId: ticketType.id, quantity: 2 });
     await fulfillOrder(order.reference, order.amountKobo);
 
-    // No Paystack key in tests, so the mock payment is refunded at once.
+    // No payment hub in tests, so the mock payment is refunded at once.
     expect(await refundOrder(order.id, "Organizer asked")).toBe("REFUNDED");
     expect(await refundOrder(order.id, "Clicked again")).toBe("REFUNDED");
 

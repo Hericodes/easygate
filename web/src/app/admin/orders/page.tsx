@@ -117,7 +117,7 @@ export default async function AdminOrders({
                 <p className="font-bold tabular-nums text-ink">{money(o.amountKobo)}</p>
                 <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${(STATUS[o.status] ?? STATUS.EXPIRED)[0]}`}>
                   {(STATUS[o.status] ?? [null, o.status])[1]}
-                  {o.status === "REFUND_PENDING" && !o.refundRequestedAt ? ": Paystack didn't accept it yet" : ""}
+                  {o.status === "REFUND_PENDING" && !o.refundRequestedAt ? ": the payment hub didn't accept it yet" : ""}
                 </span>
                 {o.refundReason && (o.status === "REFUND_PENDING" || o.status === "REFUNDED") && (
                   <p className="max-w-[14rem] text-[11px] text-muted">{o.refundReason}</p>

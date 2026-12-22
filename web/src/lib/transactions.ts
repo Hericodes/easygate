@@ -50,7 +50,7 @@ export async function getTransactions(userId: string) {
     if (o.paidAt) {
       list.push(
         o.amountKobo > 0
-          ? { ...base, id: `pay-${o.id}`, at: o.paidAt, kind: "payment", title: "Ticket payment", detail: `${what} · paid with Paystack`, amountKobo: o.amountKobo, direction: "out" }
+          ? { ...base, id: `pay-${o.id}`, at: o.paidAt, kind: "payment", title: "Ticket payment", detail: `${what} · paid online`, amountKobo: o.amountKobo, direction: "out" }
           : { ...base, id: `free-${o.id}`, at: o.paidAt, kind: "free", title: `Got ${plural(o.quantity, "free ticket")}`, detail: what, amountKobo: 0, direction: "none" },
       );
     } else if (o.status !== "PAID") {
@@ -60,7 +60,7 @@ export async function getTransactions(userId: string) {
         at: o.createdAt,
         kind: "not_completed",
         title: o.status === "PENDING" ? "Payment in progress" : "Payment not completed",
-        detail: o.status === "PENDING" ? `${what} · waiting for Paystack` : `${what} · you weren't charged`,
+        detail: o.status === "PENDING" ? `${what} · waiting for the payment` : `${what} · you weren't charged`,
         amountKobo: o.amountKobo,
         direction: "none",
       });

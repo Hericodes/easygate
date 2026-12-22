@@ -20,7 +20,7 @@ export async function GET() {
 
 const schema = z.object({ amountNaira: z.coerce.number().positive("Enter an amount").max(100_000_000) });
 
-/** Withdraw earnings from ended events to the saved bank account (sent by Paystack). */
+/** Request a payout of earnings from ended events to the saved bank account (an admin sends it by bank transfer). */
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();

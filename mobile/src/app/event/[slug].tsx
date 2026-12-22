@@ -216,7 +216,7 @@ export default function EventScreen() {
             </View>
             <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
           </View>
-          <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay with Paystack"} onPress={buy} loading={buying} />
+          <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} />
           {ticket.priceKobo > 0 ? (
             <Muted style={{ fontSize: 12, textAlign: "center" }}>We hold your seats for 15 minutes while you pay.</Muted>
           ) : null}

@@ -16,7 +16,7 @@ export const ACTIVATION_PREFIX = "L4E_ACT_";
 
 export const isActivationReference = (reference: string) => reference.startsWith(ACTIVATION_PREFIX);
 
-/** Starts a N500 payment for an UNPAID event. Returns the reference to send to Paystack. */
+/** Starts a N500 payment for an UNPAID event. Returns the reference to send to the payment hub. */
 export async function startActivation(event: { id: string; status: string; cancelledAt: Date | null }, userId: string) {
   if (event.cancelledAt) throw new UserError("This event is cancelled");
   if (event.status !== "UNPAID") throw new UserError("This event doesn't need the submission fee");
@@ -36,7 +36,7 @@ export type ActivationResult =
   | { ok: false; reason: "not-found" | "underpaid"; eventId?: string };
 
 /**
- * Paystack confirmed a fee payment (redirect, webhook or the dev mock). Idempotent: the redirect and
+ * The payment hub confirmed a fee payment (redirect, webhook or the dev mock). Idempotent: the redirect and
  * the webhook can both arrive. Sends the event to review.
  */
 export async function confirmActivation(reference: string, paidAmountKobo?: number): Promise<ActivationResult> {
@@ -71,7 +71,7 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
   return { ok: true, eventId: activation.eventId, newlyPaid: claimed };
 }
 
-/** Paystack says the fee payment didn't go through. */
+/** The payment hub says the fee payment didn't go through. */
 export async function failActivation(reference: string) {
   await prisma.eventActivation.updateMany({ where: { reference, status: "PENDING" }, data: { status: "FAILED" } });
 }

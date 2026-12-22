@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/** Admin: refund a paid order (asks for a reason the buyer sees), or retry one Paystack didn't accept. */
+/** Admin: refund a paid order (asks for a reason the buyer sees), or retry one the payment hub didn't accept. */
 export default function RefundButton({ orderId, retry = false, checkedIn = 0 }: { orderId: string; retry?: boolean; checkedIn?: number }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

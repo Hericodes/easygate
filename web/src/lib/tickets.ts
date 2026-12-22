@@ -5,7 +5,7 @@ import { UserError } from "./api";
 import { needsEmailVerification, type SessionUser } from "./auth";
 import { buyerPrice, ticketFee } from "./pricing";
 import { eventEndMs } from "./format";
-import { paystackEnabled, refundTransaction } from "./paystack";
+import { AvenzRejectedError, avenzEnabled, getAvenzPayment, refundAvenzPayment } from "./avenz";
 
 /**
  * Selling tickets.
@@ -169,8 +169,8 @@ export type FulfilResult =
   | { ok: false; reason: "not-found" | "underpaid" | "refunded" | "sold-out" | "cancelled"; orderId?: string; needsRefund: boolean };
 
 /**
- * Marks an order paid and issues its tickets. Idempotent: safe to call from both the Paystack
- * redirect and the webhook for the same order. `paidAmountKobo` is what Paystack says was paid.
+ * Marks an order paid and issues its tickets. Idempotent: safe to call from both the hub
+ * redirect and the webhook for the same order. `paidAmountKobo` is what the hub says was paid.
  */
 export async function fulfillOrder(reference: string, paidAmountKobo?: number): Promise<FulfilResult> {
   return prisma.$transaction(async (tx) => {
@@ -194,7 +194,7 @@ export async function fulfillOrder(reference: string, paidAmountKobo?: number): 
     };
 
     if (paidAmountKobo !== undefined && paidAmountKobo < order.amountKobo) {
-      // Paid less than the price (shouldn't happen with Paystack): no tickets, refund what was paid.
+      // Paid less than the price (shouldn't happen through the hub): no tickets, refund what was paid.
       await releaseIfHeld("REFUND_PENDING", { paidAt: new Date(), refundReason: "Paid less than the ticket price" });
       return { ok: false, reason: "underpaid", orderId: order.id, needsRefund: true };
     }
@@ -246,11 +246,23 @@ export async function releaseOrder(reference: string, status: "FAILED" | "EXPIRE
 
 export type RefundOutcome = "REFUNDED" | "REFUND_PENDING";
 
+/** Voids an order's tickets (so they can't be used at the gate) and puts the seats back on sale. */
+async function voidTickets(tx: Tx, order: { id: string; ticketTypeId: string }) {
+  const voided = await tx.ticket.updateMany({ where: { orderId: order.id, voidedAt: null }, data: { voidedAt: new Date() } });
+  if (voided.count > 0) {
+    // The seats go back on sale (a cancelled event sells nothing, so there it only keeps the counts right).
+    await tx.ticketType.update({ where: { id: order.ticketTypeId }, data: { sold: { decrement: voided.count } } });
+  }
+}
+
+/** The hub refund's idempotency key for one refund attempt: a retry after a failure is a new attempt. */
+export const refundKey = (reference: string, requestedAt: Date) => `${reference}:refund:${requestedAt.getTime()}`;
+
 /**
- * Refunds an order: voids its tickets (so they can't be used), puts the seats back on sale
- * (unless the event is cancelled), and asks Paystack to return the money.
- * Paid orders stay REFUND_PENDING until Paystack confirms (refund.processed webhook).
- * If Paystack refuses or can't be reached, refundRequestedAt stays empty and it can be retried.
+ * Refunds an order: voids its tickets (so they can't be used), puts the seats back on sale (unless the event is
+ * cancelled), and asks the Avenz hub to return the money. Paid orders stay REFUND_PENDING until the hub confirms
+ * (payment.refunded webhook). If the hub refuses or can't be reached, refundRequestedAt goes back to empty, so admins
+ * see "Retry refund" and the daily job tries again.
  */
 export async function refundOrder(orderId: string, reason: string): Promise<RefundOutcome> {
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: { event: { select: { cancelledAt: true } } } });
@@ -263,11 +275,7 @@ export async function refundOrder(orderId: string, reason: string): Promise<Refu
 
   // 1) Stop the tickets working and release the seats.
   await prisma.$transaction(async (tx) => {
-    const voided = await tx.ticket.updateMany({ where: { orderId, voidedAt: null }, data: { voidedAt: new Date() } });
-    if (voided.count > 0) {
-      // The seats go back on sale (a cancelled event sells nothing, so there it only keeps the counts right).
-      await tx.ticketType.update({ where: { id: order.ticketTypeId }, data: { sold: { decrement: voided.count } } });
-    }
+    await voidTickets(tx, order);
     await tx.order.update({
       where: { id: orderId },
       data: { status: order.amountKobo === 0 ? "REFUNDED" : "REFUND_PENDING", refundReason: order.refundReason ?? reason },
@@ -280,37 +288,65 @@ export async function refundOrder(orderId: string, reason: string): Promise<Refu
     return "REFUNDED";
   }
 
-  // 3) Claim the refund request, so two clicks (or a click and the daily retry) can't ask Paystack twice.
+  // 3) Claim the refund request, so two clicks (or a click and the daily retry) can't ask the hub twice.
+  const requestedAt = new Date();
   const claim = await prisma.order.updateMany({
     where: { id: orderId, status: "REFUND_PENDING", refundRequestedAt: null },
-    data: { refundRequestedAt: new Date() },
+    data: { refundRequestedAt: requestedAt },
   });
   if (claim.count === 0) return "REFUND_PENDING";
 
-  // Without Paystack (development), the mock payment is "refunded" at once.
-  if (!paystackEnabled()) {
+  // Without the hub (development), the mock payment is "refunded" at once.
+  if (!avenzEnabled()) {
     await prisma.order.update({ where: { id: orderId }, data: { status: "REFUNDED", refundedAt: new Date() } });
     return "REFUNDED";
   }
   try {
-    await refundTransaction(order.reference, reason);
+    const refund = await refundAvenzPayment(order.reference, { refundKey: refundKey(order.reference, requestedAt), reason });
+    if (refund.status === "SUCCESS" || refund.payment.status === "REFUNDED") {
+      await markRefunded(order.reference);
+      return "REFUNDED";
+    }
+    if (refund.status === "FAILED") {
+      console.error("Hub refund failed", order.reference, refund.failure_reason);
+      await prisma.order.updateMany({ where: { id: orderId, refundRequestedAt: requestedAt }, data: { refundRequestedAt: null } });
+    }
   } catch (err) {
-    // Back to "not requested": shows up as "Retry refund" for admins, and the daily job tries again.
-    console.error("Paystack refund failed", order.reference, err);
-    await prisma.order.update({ where: { id: orderId }, data: { refundRequestedAt: null } });
+    // A 422 can mean the hub already refunded it (e.g. Avenz Lab did it from its admin): check before retrying.
+    const hub = err instanceof AvenzRejectedError ? await getAvenzPayment(order.reference).catch(() => null) : null;
+    if (hub?.status === "REFUNDED") {
+      await markRefunded(order.reference);
+      return "REFUNDED";
+    }
+    console.error("Hub refund request failed", order.reference, err instanceof AvenzRejectedError ? err.code : err);
+    await prisma.order.updateMany({ where: { id: orderId, refundRequestedAt: requestedAt }, data: { refundRequestedAt: null } });
   }
   return "REFUND_PENDING";
 }
 
-/** Paystack has paid the money back (refund.processed webhook). */
+/**
+ * The hub has paid the money back in full. Normally the order is already REFUND_PENDING (we asked); if it is still
+ * PAID, Avenz Lab refunded it from the hub's admin, so its tickets are voided here too.
+ */
 export async function markRefunded(reference: string) {
-  await prisma.order.updateMany({
-    where: { reference, status: { in: ["REFUND_PENDING", "PAID"] } },
-    data: { status: "REFUNDED", refundedAt: new Date() },
+  await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({ where: { reference } });
+    if (!order || (order.status !== "REFUND_PENDING" && order.status !== "PAID")) return;
+    if (order.status === "PAID") await voidTickets(tx, order);
+    await tx.order.updateMany({
+      where: { id: order.id, status: order.status },
+      data: { status: "REFUNDED", refundedAt: new Date(), refundReason: order.refundReason ?? "Refunded by Avenz Lab" },
+    });
   });
 }
 
-/** Paystack couldn't pay the money back (refund.failed webhook): admins see it as needing a retry. */
-export async function markRefundFailed(reference: string) {
-  await prisma.order.updateMany({ where: { reference, status: "REFUND_PENDING" }, data: { refundRequestedAt: null } });
+/**
+ * The hub couldn't pay the money back (payment.refund_failed for this refund key): admins see it as needing a retry.
+ * Only the attempt that failed is reset, so an older failure can't undo a newer retry.
+ */
+export async function markRefundFailed(reference: string, key?: string | null) {
+  const order = await prisma.order.findUnique({ where: { reference } });
+  if (!order || order.status !== "REFUND_PENDING" || !order.refundRequestedAt) return;
+  if (key && key !== refundKey(reference, order.refundRequestedAt)) return;
+  await prisma.order.updateMany({ where: { id: order.id, status: "REFUND_PENDING", refundRequestedAt: order.refundRequestedAt }, data: { refundRequestedAt: null } });
 }

@@ -1,20 +1,20 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { paystackEnabled } from "@/lib/paystack";
+import { avenzEnabled } from "@/lib/avenz";
 import { naira } from "@/lib/format";
 import MockPayButtons from "@/components/MockPayButtons";
 import { ACTIVATION_PREFIX } from "@/lib/activation";
 
 export const dynamic = "force-dynamic";
 
-/** Stand-in for Paystack's checkout page while developing without API keys. */
+/** Stand-in for the payment hub's checkout page while developing without the hub. */
 export default async function MockCheckout({
   searchParams,
 }: {
   searchParams: Promise<{ reference?: string }>;
 }) {
-  if (process.env.NODE_ENV === "production" || paystackEnabled()) notFound();
+  if (process.env.NODE_ENV === "production" || avenzEnabled()) notFound();
   const { reference } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -27,7 +27,7 @@ export default async function MockCheckout({
     return (
       <div className="mx-auto max-w-md">
         <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <strong>Test mode.</strong> Add <code>PAYSTACK_SECRET_KEY</code> to <code>.env</code> to use real Paystack checkout.
+          <strong>Test mode.</strong> Set the <code>AVENZ_*</code> settings in <code>.env</code> to pay through the Avenz Lab payment hub.
         </div>
         <div className="card p-6">
           <p className="text-sm text-muted">Free event submission fee for</p>
@@ -64,8 +64,8 @@ export default async function MockCheckout({
   return (
     <div className="mx-auto max-w-md">
       <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        <strong>Test mode.</strong> Add <code>PAYSTACK_SECRET_KEY</code> to <code>.env</code> to use
-        real Paystack checkout.
+        <strong>Test mode.</strong> Set the <code>AVENZ_*</code> settings in <code>.env</code> to pay
+        through the Avenz Lab payment hub.
       </div>
       <div className="card p-6">
         <p className="text-sm text-muted">You&apos;re paying for</p>

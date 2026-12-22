@@ -140,7 +140,7 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
 
 /**
  * Cancels an event: stops sales, voids every ticket, and refunds every paid order.
- * Refunds go out in the background; any Paystack couldn't take are retried daily (and shown to admins).
+ * Refunds go out in the background; any the payment hub couldn't take are retried daily (and shown to admins).
  */
 export async function cancelEvent(eventId: string, user: SessionUser, reason: string) {
   const event = await loadManagedEvent(eventId, user);
@@ -203,7 +203,7 @@ async function emailCancellation(eventId: string) {
   }
 }
 
-/** Retries refunds Paystack didn't accept yet (called by the daily job and by admins). */
+/** Retries refunds the payment hub didn't accept yet (called by the daily job and by admins). */
 export async function retryPendingRefunds(limit = 50) {
   const orders = await prisma.order.findMany({
     where: { status: "REFUND_PENDING", refundRequestedAt: null },

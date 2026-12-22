@@ -16,7 +16,7 @@ const GOOGLE_ERRORS: Record<string, string> = {
 const PERKS = [
   { Icon: TicketIcon, text: "Tickets for every OOU party, concert and program" },
   { Icon: ZapIcon, text: "Pay in seconds, get a QR code instantly" },
-  { Icon: LockIcon, text: "Secure checkout with Paystack" },
+  { Icon: LockIcon, text: "Secure checkout" },
 ];
 
 export default function AuthForm({

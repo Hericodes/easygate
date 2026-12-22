@@ -11,7 +11,7 @@ import { money } from "@/lib/format";
 
 const schema = z.object({ reason: z.string().trim().min(3, "Give a short reason (the buyer sees it)").max(200) });
 
-/** Admin refunds a paid order (or retries one Paystack didn't accept). Tickets stop working straight away. */
+/** Admin refunds a paid order (or retries one the payment hub didn't accept). Tickets stop working straight away. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await getCurrentUser();

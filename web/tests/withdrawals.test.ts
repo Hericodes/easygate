@@ -26,7 +26,9 @@ async function organizerWithSales({ tickets = 3, ended = true, accountAgeHours =
   return { organizer, event };
 }
 
-describe("withdrawals", () => {
+const admin = () => makeUser({ role: "ADMIN" });
+
+describe("payout requests", () => {
   it("only counts money from events that have ended", async () => {
     const { organizer, event } = await organizerWithSales({ ended: false });
     let b = await balanceFor(organizer.id);
@@ -40,21 +42,25 @@ describe("withdrawals", () => {
     expect(b.availableKobo).toBe(600_000);
   });
 
-  it("sends the money and takes it off the balance", async () => {
+  it("records a request for an admin to pay and sets the money aside", async () => {
     const { organizer } = await organizerWithSales();
     const payout = await requestWithdrawal(organizer, 250_000);
-    expect(payout).toMatchObject({ kind: "WITHDRAWAL", status: "SUCCESS", amountKobo: 250_000 }); // no Paystack in tests
+    expect(payout).toMatchObject({ kind: "WITHDRAWAL", status: "PENDING", amountKobo: 250_000, note: "To GTBank ••••6789 (Test Organizer)" });
     expect(payout.transferReference).toMatch(/^l4e-wd-/);
     const b = await balanceFor(organizer.id);
     expect(b.availableKobo).toBe(350_000);
+    expect(b.pendingKobo).toBe(250_000);
     expect(b.paidOutKobo).toBe(250_000);
+    const log = await prisma.auditLog.findFirst({ where: { targetId: payout.id } });
+    expect(log?.action).toBe("WITHDRAWAL_REQUESTED");
   });
 
   it("has a minimum and can't go over what's available", async () => {
     const { organizer } = await organizerWithSales({ tickets: 1 });
-    await expect(requestWithdrawal(organizer, MIN_WITHDRAWAL_KOBO - 100)).rejects.toThrow("smallest withdrawal");
+    await expect(requestWithdrawal(organizer, MIN_WITHDRAWAL_KOBO - 100)).rejects.toThrow("smallest payout");
     await expect(requestWithdrawal(organizer, 200_100)).rejects.toThrow("up to");
-    await expect(requestWithdrawal(organizer, 200_000)).resolves.toMatchObject({ status: "SUCCESS" });
+    await expect(requestWithdrawal(organizer, 200_000)).resolves.toMatchObject({ status: "PENDING" });
+    await expect(requestWithdrawal(organizer, MIN_WITHDRAWAL_KOBO)).rejects.toThrow("Nothing to withdraw");
   });
 
   it("needs a bank account that's been there 24 hours", async () => {
@@ -67,18 +73,6 @@ describe("withdrawals", () => {
     await expect(requestWithdrawal(noAccount, 100_000)).rejects.toThrow("bank account");
   });
 
-  it("doesn't restart the hold when the same account is re-saved to set up withdrawals", async () => {
-    const { organizer } = await organizerWithSales();
-    const before = await prisma.payoutAccount.findUniqueOrThrow({ where: { userId: organizer.id } });
-    // What the payout-account route does for an unchanged account.
-    const after = await prisma.payoutAccount.update({
-      where: { userId: organizer.id },
-      data: { recipientCode: "RCP_test", updatedAt: before.updatedAt },
-    });
-    expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
-    expect(accountHoldUntil(after)).toBeNull();
-  });
-
   it("can't spend the same money twice when two requests race", async () => {
     const { organizer } = await organizerWithSales();
     const results = await Promise.allSettled([requestWithdrawal(organizer, 600_000), requestWithdrawal(organizer, 600_000)]);
@@ -86,27 +80,57 @@ describe("withdrawals", () => {
     expect((await balanceFor(organizer.id)).availableKobo).toBe(0);
   });
 
-  it("gives the money back when Paystack says a transfer failed, and only once", async () => {
+  it("marks a request paid with the transfer reference, once", async () => {
     const { organizer } = await organizerWithSales();
     const payout = await requestWithdrawal(organizer, 600_000);
-    await prisma.payout.update({ where: { id: payout.id }, data: { status: "PENDING" } }); // as if still on the way
-    let b = await balanceFor(organizer.id);
-    expect(b.pendingKobo).toBe(600_000);
-    expect(b.availableKobo).toBe(0);
+    const a = await admin();
 
-    expect(await settleWithdrawal(payout.transferReference!, "FAILED", "Account not found")).toBe(true);
-    expect(await settleWithdrawal(payout.transferReference!, "FAILED")).toBe(false);
-    expect(await settleWithdrawal(payout.transferReference!, "SUCCESS")).toBe(false); // a failure is final
+    await expect(settleWithdrawal(payout.id, "SUCCESS", { adminId: a.id, reference: "  " })).rejects.toThrow("transfer reference");
+    expect(await settleWithdrawal(payout.id, "SUCCESS", { adminId: a.id, reference: " FT2612220001 " })).toBe(true);
+    expect(await settleWithdrawal(payout.id, "SUCCESS", { adminId: a.id, reference: "again" })).toBe(false);
+    expect(await settleWithdrawal(payout.id, "FAILED", { adminId: a.id, reason: "too late" })).toBe(false);
+
     const saved = await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } });
-    expect(saved).toMatchObject({ status: "FAILED", failureReason: "Account not found" });
-    b = await balanceFor(organizer.id);
-    expect(b.availableKobo).toBe(600_000);
+    expect(saved).toMatchObject({ status: "SUCCESS", reference: "FT2612220001", recordedById: a.id });
+    expect(saved.completedAt).not.toBeNull();
+    const b = await balanceFor(organizer.id);
+    expect(b.pendingKobo).toBe(0);
+    expect(b.paidOutKobo).toBe(600_000);
+    expect(b.availableKobo).toBe(0);
+    expect(await prisma.auditLog.count({ where: { targetId: payout.id, action: "WITHDRAWAL_SUCCESS" } })).toBe(1);
   });
 
-  it("gives the money back if a sent transfer is reversed", async () => {
+  it("gives the money back when a request is declined, and only once", async () => {
     const { organizer } = await organizerWithSales();
     const payout = await requestWithdrawal(organizer, 600_000);
-    expect(await settleWithdrawal(payout.transferReference!, "REVERSED", "Bank returned it")).toBe(true);
+    const a = await admin();
+
+    await expect(settleWithdrawal(payout.id, "FAILED", { adminId: a.id })).rejects.toThrow("Say why");
+    expect(await settleWithdrawal(payout.id, "FAILED", { adminId: a.id, reason: "Account name doesn't match" })).toBe(true);
+    expect(await settleWithdrawal(payout.id, "FAILED", { adminId: a.id, reason: "again" })).toBe(false);
+    expect(await settleWithdrawal(payout.id, "SUCCESS", { adminId: a.id, reference: "FT1" })).toBe(false); // a decline is final
+
+    const saved = await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } });
+    expect(saved).toMatchObject({ status: "FAILED", failureReason: "Account name doesn't match" });
     expect((await balanceFor(organizer.id)).availableKobo).toBe(600_000);
+  });
+
+  it("gives the money back if the bank returns a paid payout", async () => {
+    const { organizer } = await organizerWithSales();
+    const payout = await requestWithdrawal(organizer, 600_000);
+    const a = await admin();
+    // Only a paid payout can be returned.
+    expect(await settleWithdrawal(payout.id, "REVERSED", { adminId: a.id, reason: "Bank returned it" })).toBe(false);
+    await settleWithdrawal(payout.id, "SUCCESS", { adminId: a.id, reference: "FT1" });
+    expect(await settleWithdrawal(payout.id, "REVERSED", { adminId: a.id, reason: "Bank returned it" })).toBe(true);
+    expect((await balanceFor(organizer.id)).availableKobo).toBe(600_000);
+  });
+
+  it("refuses anything that isn't a payout request", async () => {
+    const { organizer } = await organizerWithSales();
+    const a = await admin();
+    const manual = await prisma.payout.create({ data: { organizerId: organizer.id, amountKobo: 10_000, kind: "MANUAL", status: "SUCCESS" } });
+    await expect(settleWithdrawal(manual.id, "REVERSED", { adminId: a.id, reason: "x" })).rejects.toThrow("not found");
+    await expect(settleWithdrawal("nope", "SUCCESS", { adminId: a.id, reference: "x" })).rejects.toThrow("not found");
   });
 });

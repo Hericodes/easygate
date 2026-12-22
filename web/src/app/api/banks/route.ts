@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { jsonError } from "@/lib/api";
-import { listBanks } from "@/lib/paystack";
+import { listBanks } from "@/lib/banks";
 
 /** Nigerian banks for the payout account picker. */
 export async function GET() {

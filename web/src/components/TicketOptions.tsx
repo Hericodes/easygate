@@ -66,7 +66,7 @@ export default function TicketOptions({
       </ul>
 
       <p className="flex items-center justify-center gap-1.5 border-t border-line px-5 py-3.5 text-center text-xs text-muted">
-        <LockIcon className="h-3.5 w-3.5 shrink-0" /> Secure checkout with Paystack · QR ticket instantly
+        <LockIcon className="h-3.5 w-3.5 shrink-0" /> Secure checkout · QR ticket instantly
       </p>
     </div>
   );

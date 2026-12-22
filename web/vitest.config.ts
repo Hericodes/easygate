@@ -18,7 +18,7 @@ export default defineConfig({
       DATABASE_URL: TEST_DB,
       DATABASE_URL_UNPOOLED: TEST_DB,
       // Outside services off: mock payments, emails logged instead of sent.
-      PAYSTACK_SECRET_KEY: "",
+      AVENZ_API_KEY: "",
       RESEND_API_KEY: "",
       BLOB_READ_WRITE_TOKEN: "",
       SENTRY_DSN: "",

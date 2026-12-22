@@ -8,7 +8,7 @@ import { hasEnded } from "./format";
  *   earned     = paid orders minus Look4Event's service fee (the full ticket price), except old sales
  *                Paystack already split to the organizer
  *   clawback   = refunds of those old split sales (the organizer got the money, Look4Event paid the refund)
- *   paid out   = withdrawals (sent or on the way) + payouts recorded by admins; failed withdrawals don't count
+ *   paid out   = payout requests (requested or paid) + payouts recorded by admins; declined requests don't count
  *   balance    = earned - clawback - paid out              (negative: the organizer owes Look4Event)
  *   available  = what can be withdrawn now: the same sum, but only counting events that have ended
  *                (money for upcoming events stays put in case the event is cancelled and refunded)
@@ -22,7 +22,7 @@ export type Balance = {
   upcomingKobo: number; // part of earned from events that haven't ended yet
   clawbackKobo: number;
   paidOutKobo: number; // completed or on the way
-  pendingKobo: number; // withdrawals sent but not yet confirmed by Paystack (part of paidOut)
+  pendingKobo: number; // payout requests an admin hasn't marked paid yet (part of paidOut)
   balanceKobo: number;
   availableKobo: number;
 };

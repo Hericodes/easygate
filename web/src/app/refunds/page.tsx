@@ -8,10 +8,10 @@ export const metadata: Metadata = { title: "Refund policy · Look4Event" };
 // Plain-language draft written to match how the site actually behaves. Have a lawyer review it before relying on it.
 export default function RefundsPage() {
   return (
-    <LegalPage title="Refund policy" updated="11 December 2026">
+    <LegalPage title="Refund policy" updated="22 December 2026">
       <p>
         {SITE.name} sells tickets on behalf of event organizers. This page explains when you get your money back. Paid
-        tickets are paid through Paystack, and refunds go back to the card or bank account you paid with. A refund always
+        tickets are paid through Avenz Lab, our payment partner, and refunds go back to the card or bank account you paid with. A refund always
         returns <strong>everything you paid, including the service fee</strong>.
       </p>
 
@@ -46,9 +46,9 @@ export default function RefundsPage() {
 
       <h2>How long it takes</h2>
       <p>
-        Once a refund is approved we send it to Paystack immediately. Your bank usually shows it within 10 working days.
+        Once a refund is approved we send it to our payment partner immediately. Your bank usually shows it within 10 working days.
         You can follow the status in <Link href="/tickets/history">Order history</Link>: it says <em>Refund on its way</em>{" "}
-        until Paystack confirms it, then <em>Refunded</em>. A refunded ticket no longer works at the gate.
+        until the refund is confirmed, then <em>Refunded</em>. A refunded ticket no longer works at the gate.
       </p>
 
       <h2>Free tickets</h2>
