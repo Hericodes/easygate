@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { prisma } from "@/lib/db";
-import { imageIdFromUrl, readImageBytes } from "@/lib/images";
+import { loadFlyerBytes } from "@/lib/images";
 import { categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
 import { MARK_DATA_URL } from "@/lib/brand-mark";
 
@@ -35,7 +35,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 
-  const flyer = await loadFlyer(event.imageUrl);
+  const flyer = await loadFlyerBytes(event.imageUrl);
   const jpeg = (flyer && (await flyerCard(flyer))) || (await detailsCard(event));
 
   return new Response(new Uint8Array(jpeg), {
@@ -46,24 +46,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
     },
   });
-}
-
-/** The flyer's bytes: from our own uploads, or (for older events) the outside link. */
-async function loadFlyer(url: string | null): Promise<Buffer | null> {
-  if (!url) return null;
-  try {
-    const id = imageIdFromUrl(url);
-    if (id) {
-      return await readImageBytes(id);
-    }
-    if (!url.startsWith("https://")) return null;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok || !res.headers.get("content-type")?.startsWith("image/")) return null;
-    const bytes = Buffer.from(await res.arrayBuffer());
-    return bytes.length > 0 && bytes.length < 10 * 1024 * 1024 ? bytes : null;
-  } catch {
-    return null;
-  }
 }
 
 /* ---------- Fonts (downloaded once per server instance) ---------- */

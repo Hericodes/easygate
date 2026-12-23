@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin } from "@/lib/auth";
 import { imageIdFromUrl } from "@/lib/images";
 import { availability, categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
+import { shareCaption, shareDescription } from "@/lib/event-share";
 import Avatar from "@/components/Avatar";
 import Countdown from "@/components/Countdown";
 import EventCover from "@/components/EventCover";
@@ -38,11 +39,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!event || !event.published || event.status !== "APPROVED") {
     return { title: "Event · Look4Event", robots: { index: false } };
   }
-  const d = dateParts(event.startsAt);
-  const price = lowestPrice(event.ticketTypes);
-  const description = `${d.weekday}, ${d.day} ${d.month} · ${d.time} at ${event.venue}. ${
-    price === 0 ? "Free entry" : `Tickets from ${naira(price)}`
-  } on Look4Event.`;
+  const description = shareDescription(event);
   // The version changes when the flyer does, so apps fetch the new picture instead of a cached one.
   const version = imageIdFromUrl(event.imageUrl) ?? (event.imageUrl ? "link" : "card");
   const image = {
@@ -116,7 +113,12 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
         </Link>
         <div className="flex items-center gap-2">
           {approved && !cancelled && <SaveButton slug={event.slug} initial={Boolean(saved)} loggedIn={Boolean(user)} />}
-          <ShareButton title={event.title} />
+          <ShareButton
+            title={event.title}
+            caption={shareCaption(event)}
+            flyerUrl={approved && event.imageUrl ? `/api/events/${event.slug}/flyer?v=${imageIdFromUrl(event.imageUrl) ?? "link"}` : null}
+            fileName={`${event.slug}.jpg`}
+          />
         </div>
       </div>
 

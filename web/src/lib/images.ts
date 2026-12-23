@@ -101,6 +101,22 @@ export async function readImageBytes(id: string): Promise<Buffer | null> {
   return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
 }
 
+/** A flyer's bytes: from our own uploads, or (for older events) the outside link. Null if it can't be read. */
+export async function loadFlyerBytes(url: string | null): Promise<Buffer | null> {
+  if (!url) return null;
+  try {
+    const id = imageIdFromUrl(url);
+    if (id) return await readImageBytes(id);
+    if (!url.startsWith("https://")) return null;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok || !res.headers.get("content-type")?.startsWith("image/")) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return bytes.length > 0 && bytes.length < 10 * 1024 * 1024 ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Deletes pictures (and their Blob files). Only the uploader's own, of the given kind. */
 export async function deleteImages(ids: string[], uploaderId: string, kind: ImageKind) {
   if (!ids.length) return;
