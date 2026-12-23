@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { parseAvenzConfig, verifyAvenzSignature, type AvenzPayment, type AvenzRefund } from "@/lib/avenz";
+import { avenzDetails, createAvenzPayment, parseAvenzConfig, verifyAvenzSignature, type AvenzPayment, type AvenzRefund } from "@/lib/avenz";
 import { reconcileHubRefunds, syncPayment } from "@/lib/payments";
 import { createOrder, fulfillOrder, markRefundFailed, refundKey, refundOrder } from "@/lib/tickets";
 import { POST as webhook } from "@/app/api/webhooks/avenz/route";
@@ -18,6 +18,7 @@ const hub = {
   down: false,
   refundStatus: "PENDING" as AvenzRefund["status"],
   refundRequests: [] as { ref: string; body: { refund_key: string; reason: string } }[],
+  created: [] as Record<string, unknown>[],
 };
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -41,6 +42,12 @@ async function fakeHub(input: string | URL | Request, init?: RequestInit) {
   if (url.origin !== HUB) throw new Error(`unexpected request to ${url.origin}`);
   if (hub.down) return json(503, { error: "unavailable" });
   if (new Headers(init?.headers).get("authorization") !== `Bearer ${ENV.AVENZ_API_KEY}`) return json(401, { error: "invalid_api_key" });
+  if (url.pathname === "/api/payments/create" && init?.method === "POST") {
+    const body = JSON.parse(String(init.body));
+    hub.created.push(body);
+    setPayment(body.product_ref, "PENDING", body.amount);
+    return json(201, hub.payments.get(body.product_ref));
+  }
   const m = url.pathname.match(/^\/api\/payments\/by-product-ref\/([^/]+)(\/refunds)?$/);
   if (!m) return json(404, { error: "not_found" });
   const ref = decodeURIComponent(m[1]);
@@ -91,6 +98,7 @@ beforeEach(async () => {
   hub.down = false;
   hub.refundStatus = "PENDING";
   hub.refundRequests = [];
+  hub.created = [];
 });
 
 afterEach(() => {
@@ -115,6 +123,41 @@ describe("hub settings", () => {
     const live = { ...ENV, AVENZ_API_KEY: "avz_live_key" };
     expect(() => parseAvenzConfig(live)).toThrow("aren't approved");
     expect(parseAvenzConfig({ ...live, AVENZ_LIVE_APPROVED: "true" }).mode).toBe("live");
+  });
+});
+
+describe("what the hub's checkout shows", () => {
+  it("sends the title and up to 4 short details, shortening long text instead of being refused", async () => {
+    const longTitle = "Lagos Tech & Creative Summit 2027: Full Access Pass with Workshops and the Afterparty";
+    await createAvenzPayment({
+      reference: "L4E_T1",
+      amountKobo: 500_000,
+      description: "Free-event fee",
+      details: [{ label: "Event", value: longTitle }],
+      customer: { name: "Ada", email: "ada@example.com" },
+      returnUrl: "https://look4event.test/api/payments/verify",
+    });
+    const sent = hub.created[0];
+    expect(sent.description).toBe("Free-event fee");
+    const details = sent.details as { label: string; value: string }[];
+    expect(details).toHaveLength(1);
+    expect(details[0].label).toBe("Event");
+    expect(details[0].value.length).toBeLessThanOrEqual(60);
+    expect(details[0].value.endsWith("…")).toBe(true);
+    expect(longTitle.startsWith(details[0].value.slice(0, -1))).toBe(true);
+  });
+
+  it("keeps details within the hub's limits", () => {
+    const many = Array.from({ length: 6 }, (_, i) => ({ label: `Line ${i}`, value: `Value ${i}` }));
+    expect(avenzDetails(many)).toHaveLength(4);
+    expect(avenzDetails([{ label: "A label much longer than twenty", value: "x" }])[0].label.length).toBeLessThanOrEqual(20);
+    expect(avenzDetails([{ label: "  ", value: "x" }, { label: "Ticket", value: " 2 ×   VIP " }])).toEqual([{ label: "Ticket", value: "2 × VIP" }]);
+    expect(avenzDetails(undefined)).toEqual([]);
+  });
+
+  it("sends no details field when there are none (as before)", async () => {
+    await createAvenzPayment({ reference: "L4E_T2", amountKobo: 500_000, description: "Show", customer: { name: "Ada", email: "ada@example.com" }, returnUrl: "https://look4event.test/api/payments/verify" });
+    expect(hub.created[0]).not.toHaveProperty("details");
   });
 });
 

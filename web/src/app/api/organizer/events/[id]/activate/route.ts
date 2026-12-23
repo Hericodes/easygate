@@ -22,7 +22,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         const payment = await createAvenzPayment({
           reference: activation.reference,
           amountKobo: activation.amountKobo,
-          description: `Free-event submission fee · ${event.title}`,
+          description: "Free-event fee",
+          details: [{ label: "Event", value: event.title }],
           customer: { name: user.name, email: user.email },
           returnUrl: `${siteUrl()}/api/payments/verify`,
           metadata: { kind: "free_event_fee", eventId: event.id, event: event.title },

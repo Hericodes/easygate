@@ -160,6 +160,21 @@ function customer(c: { name: string; email: string }) {
   return { name: c.name.trim().slice(0, 100) || "Look4Event customer", email: c.email };
 }
 
+/** A line shown under the title on the hub's checkout, e.g. { label: "Ticket", value: "2 × VIP" }. */
+export type AvenzDetail = { label: string; value: string };
+
+/** The hub takes up to 4 details, labels up to 20 characters and values up to 60: longer text is shortened, not refused. */
+export function avenzDetails(details: AvenzDetail[] | undefined): AvenzDetail[] {
+  const cut = (text: string, max: number) => {
+    const t = text.replace(/\s+/g, " ").trim();
+    return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  };
+  return (details ?? [])
+    .map((d) => ({ label: cut(d.label, 20), value: cut(d.value, 60) }))
+    .filter((d) => d.label && d.value)
+    .slice(0, 4);
+}
+
 /**
  * Starts a hub payment for one of our references and returns the checkout link to send the buyer to. Calling it
  * again with the same reference and amount returns the same payment. The buyer comes back to `returnUrl` (we add
@@ -168,11 +183,15 @@ function customer(c: { name: string; email: string }) {
 export async function createAvenzPayment(input: {
   reference: string;
   amountKobo: number;
+  /** The big title on the checkout (the event's name). */
   description: string;
+  /** Up to 4 short lines under the title (see avenzDetails). */
+  details?: AvenzDetail[];
   customer: { name: string; email: string };
   returnUrl: string;
   metadata?: Record<string, string | number>;
 }) {
+  const details = avenzDetails(input.details);
   const { productId, baseUrl } = parseAvenzConfig();
   const payment = await request<AvenzPayment>("/api/payments/create", {
     method: "POST",
@@ -182,6 +201,7 @@ export async function createAvenzPayment(input: {
       amount: input.amountKobo,
       currency: "NGN",
       description: input.description.slice(0, 200) || "Look4Event",
+      ...(details.length ? { details } : {}),
       customer: customer(input.customer),
       success_url: input.returnUrl,
       cancel_url: input.returnUrl,

@@ -57,7 +57,8 @@ export async function POST(req: Request) {
         const payment = await createAvenzPayment({
           reference: order.reference,
           amountKobo: order.amountKobo,
-          description: `${quantity} × ${ticketType.name} · ${event.title}`,
+          description: event.title,
+          details: [{ label: "Ticket", value: `${quantity} × ${ticketType.name}` }],
           customer: { name: user.name, email: user.email },
           returnUrl: `${siteUrl()}/api/payments/verify`,
           metadata: { orderId: order.id, event: event.title, ticket: ticketType.name, quantity },
