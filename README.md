@@ -122,6 +122,11 @@ Tickets are issued only after the payment is checked with the hub, either when t
 (`/api/payments/verify`) or when the hub's signed webhook arrives (`/api/webhooks/avenz`). The webhook is only a
 trigger: the site always asks the hub for the payment's real status. Issuing is idempotent, so both can fire safely.
 
+Payments taken through Paystack directly, before the switch to the hub, are brought onto the hub once: a super admin
+downloads **Admin → Orders → Payments for Avenz Lab (Download CSV)**, and Avenz Lab imports it on the hub (Products →
+Look4Event → Import old payments). The hub checks each payment with Paystack before recording it. After that, old orders
+are refunded through the hub like new ones, and anyone charged without a ticket gets it. Importing again is safe.
+
 - **Fees** (set in `web/src/lib/pricing.ts`): buyers pay a **7% service fee** on top of each paid ticket, shown in
   every price; the organizer keeps the full ticket price. An event where every ticket is free costs the organizer
   **₦500** to submit (paid through the hub, once per event; a rejected event can be resubmitted without paying again).

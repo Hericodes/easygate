@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { isSuperAdmin } from "@/lib/auth";
 import { eventDate, money } from "@/lib/format";
 import AdminSearch from "@/components/AdminSearch";
 import EmptyState from "@/components/EmptyState";
@@ -36,7 +37,7 @@ export default async function AdminOrders({
 }: {
   searchParams: Promise<{ q?: string; status?: string }>;
 }) {
-  await requireAdmin("/admin/orders");
+  const admin = await requireAdmin("/admin/orders");
   const sp = await searchParams;
   const q = sp.q?.trim() || undefined;
   const status = FILTERS.some(([v]) => v === sp.status) ? sp.status! : "ALL";
@@ -72,6 +73,24 @@ export default async function AdminOrders({
 
   return (
     <div className="space-y-4">
+      {isSuperAdmin(admin) && (
+        <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-ink">Payments for Avenz Lab</p>
+            <p className="text-sm text-muted">
+              Every paid order and event fee as a CSV file. Avenz Lab imports it into its payment hub, so payments from
+              before the switch can be refunded there too.
+            </p>
+          </div>
+          <a
+            href="/api/admin/exports/avenz-payments"
+            download
+            className="shrink-0 rounded-full bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-ink/90"
+          >
+            Download CSV
+          </a>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
           {FILTERS.map(([value, label]) => (
