@@ -22,6 +22,7 @@ export type SessionUser = {
   campus: string | null;
   avatarUrl: string | null;
   emailVerifiedAt: Date | null;
+  organizerVerifiedAt: Date | null;
 };
 
 /** A login token. `sv` is the account's sessionVersion: raising it signs out every device. */
@@ -74,6 +75,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
         campus: true,
         avatarUrl: true,
         emailVerifiedAt: true,
+        organizerVerifiedAt: true,
         sessionVersion: true,
       },
     });
@@ -97,7 +99,8 @@ export function needsEmailVerification(user: { emailVerifiedAt: Date | null }) {
 
 /**
  * Roles: STUDENT < ORGANIZER < ADMIN < SUPER_ADMIN.
- * Admins review events and organizers; only the super admin can make or remove admins.
+ * Anyone with a confirmed email can become an organizer (open hosting). Admins review events and verify
+ * organizers; only the super admin can make or remove admins.
  */
 export const ROLE_LABEL: Record<string, string> = {
   STUDENT: "Student",
@@ -116,4 +119,14 @@ export function isAdmin(user: { role: string } | null) {
 
 export function isOrganizer(user: { role: string } | null) {
   return user?.role === "ORGANIZER" || isAdmin(user);
+}
+
+/** An organizer an admin has checked: shows the "Verified organizer" badge and can be paid out. */
+export function isVerifiedOrganizer(user: { role: string; organizerVerifiedAt: Date | null } | null) {
+  return Boolean(user && isOrganizer(user) && (user.organizerVerifiedAt || isAdmin(user)));
+}
+
+/** Whose new events go live without waiting for an admin: admins and verified organizers. Everyone else's are reviewed. */
+export function publishesWithoutReview(user: { role: string; organizerVerifiedAt: Date | null } | null) {
+  return isVerifiedOrganizer(user);
 }

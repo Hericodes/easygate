@@ -11,16 +11,30 @@ export async function resetDb() {
   await prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(", ")} CASCADE`);
 }
 
-export async function makeUser(over: { role?: string; verified?: boolean; name?: string } = {}): Promise<SessionUser> {
+/** `organizerVerified` defaults to true for organizers (as every organizer was before open hosting). */
+export async function makeUser(
+  over: { role?: string; verified?: boolean; name?: string; organizerVerified?: boolean } = {},
+): Promise<SessionUser> {
+  const role = over.role ?? "STUDENT";
   const u = await prisma.user.create({
     data: {
       name: over.name ?? `User ${id()}`,
       email: `${id()}@test.local`,
-      role: over.role ?? "STUDENT",
+      role,
       emailVerifiedAt: over.verified === false ? null : new Date(),
+      organizerVerifiedAt: role === "ORGANIZER" && over.organizerVerified !== false ? new Date() : null,
     },
   });
-  return { id: u.id, name: u.name, email: u.email, role: u.role, campus: u.campus, avatarUrl: u.avatarUrl, emailVerifiedAt: u.emailVerifiedAt };
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    campus: u.campus,
+    avatarUrl: u.avatarUrl,
+    emailVerifiedAt: u.emailVerifiedAt,
+    organizerVerifiedAt: u.organizerVerifiedAt,
+  };
 }
 
 /** An approved event a week from now with one ticket type. */

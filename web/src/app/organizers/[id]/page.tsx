@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { prisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, isVerifiedOrganizer } from "@/lib/auth";
 import { upcomingWhere } from "@/lib/events";
 import Avatar from "@/components/Avatar";
 import EmptyState from "@/components/EmptyState";
@@ -22,6 +22,8 @@ const getOrganizer = cache((id: string) =>
       bio: true,
       avatarUrl: true,
       createdAt: true,
+      role: true,
+      organizerVerifiedAt: true,
       _count: { select: { followers: true } },
       applications: { where: { status: "APPROVED" }, orderBy: { reviewedAt: "desc" }, take: 1, select: { orgName: true } },
     },
@@ -68,9 +70,13 @@ export default async function OrganizerPage({ params }: { params: Promise<{ id: 
       <section className="animate-fade-up flex flex-col gap-5 border-b border-line pb-8 sm:flex-row sm:items-center">
         <Avatar name={organizer.name} src={organizer.avatarUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <p className="eyebrow flex items-center gap-1.5 text-accent">
-            <BadgeCheckIcon className="h-4 w-4" /> Verified organizer
-          </p>
+          {isVerifiedOrganizer(organizer) ? (
+            <p className="eyebrow flex items-center gap-1.5 text-accent">
+              <BadgeCheckIcon className="h-4 w-4" /> Verified organizer
+            </p>
+          ) : (
+            <p className="eyebrow text-muted">Organizer</p>
+          )}
           <h1 className="mt-2 text-4xl font-medium sm:text-5xl">{organizer.name}</h1>
           {orgName && orgName !== organizer.name && <p className="mt-1 text-muted">{orgName}</p>}
           {organizer.bio && <p className="mt-3 max-w-xl whitespace-pre-line text-ink/80">{organizer.bio}</p>}

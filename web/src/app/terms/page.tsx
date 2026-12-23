@@ -16,7 +16,7 @@ export default function TermsPage() {
 
       <h2>1. What we do</h2>
       <p>
-        {SITE.name} lets students find events and buy tickets, and lets approved organizers sell tickets and check guests
+        {SITE.name} lets students find events and buy tickets, and lets organizers sell tickets and check guests
         in. The organizer, not {SITE.name}, runs each event and is responsible for it: the programme, the venue, safety
         and anything promised in the event description.
       </p>
@@ -45,7 +45,11 @@ export default function TermsPage() {
 
       <h2>5. Organizers</h2>
       <ul>
-        <li>We review organizer applications and each event before it is published, and may decline or remove any event.</li>
+        <li>
+          Anyone may host. We review each event before it is published, except events by organizers we have verified, and
+          may decline or remove any event at any time. Free events carry a ₦500 submission fee.
+        </li>
+        <li>We verify who you are (for example by phone and your bank account name) before paying you out.</li>
         <li>Event details must be accurate. If you change the date, time or venue, ticket holders are told and may be refunded.</li>
         <li>If you cancel an event, every paid ticket is refunded. Money already paid out to you for refunded tickets may be deducted from future payouts or requested back.</li>
         <li>

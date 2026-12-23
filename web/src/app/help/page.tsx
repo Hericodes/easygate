@@ -57,8 +57,9 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "How do I host an event and get paid?",
     a: (
       <>
-        <Link href="/organizers/apply">Apply to be an organizer</Link>. Once approved you can create events; we check each
-        one before it goes live. Add your bank account under Payouts in your dashboard to get paid.
+        <Link href="/organizers/apply">Start hosting</Link>: anyone can create events. We check each event before it goes
+        live until we&apos;ve verified you; verified organizers&apos; events go live at once. Free events cost ₦500 to
+        submit. Add your bank account under Payouts in your dashboard; we verify who you are before your first payout.
       </>
     ),
   },

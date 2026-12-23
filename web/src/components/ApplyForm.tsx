@@ -20,6 +20,7 @@ export default function ApplyForm() {
     const body = await res.json();
     setLoading(false);
     if (!res.ok) return setError(body.error);
+    router.push("/organizer/events/new");
     router.refresh();
   }
 
@@ -47,7 +48,7 @@ export default function ApplyForm() {
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button disabled={loading} className="btn-primary w-full">
-        {loading ? "Submitting…" : "Submit application"}
+        {loading ? "Setting up…" : "Start hosting"}
       </button>
     </form>
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAllFree } from "@/lib/pricing";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isAdmin, isOrganizer } from "@/lib/auth";
+import { getCurrentUser, isAdmin, isOrganizer, publishesWithoutReview } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { listUpcomingEvents } from "@/lib/events";
 import { eventTimesProblem, slugify } from "@/lib/format";
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();
     if (!user) return jsonError("Log in first", 401);
-    if (!isOrganizer(user)) return jsonError("Only approved organizers can create events. Apply at /organizers/apply", 403);
+    if (!isOrganizer(user)) return jsonError("Start hosting first at /organizers/apply (it takes a minute)", 403);
 
     const data = eventInput.parse(await req.json());
     if (data.startsAt < new Date()) return jsonError("Event must start in the future");
@@ -41,9 +41,12 @@ export async function POST(req: Request) {
     }
     const campus = data.campus && isCampus(data.campus) ? data.campus : (isCampus(user.campus) ? user.campus : DEFAULT_CAMPUS);
     const admin = isAdmin(user);
+    // Admins' and verified organizers' events go live at once; everyone else's wait for an admin.
+    const skipsReview = publishesWithoutReview(user);
     const ticketTypes = data.ticketTypes.map((t) => ({ name: t.name, priceKobo: toKobo(t.priceNaira), quantity: t.quantity }));
-    // An all-free event waits for the organizer's N500 submission fee before it's reviewed (admins don't pay).
+    // An all-free event waits for the organizer's N500 submission fee first, verified or not (admins don't pay).
     const needsActivation = !admin && isAllFree(ticketTypes);
+    const live = skipsReview && !needsActivation;
 
     const event = await prisma.event.create({
       data: {
@@ -58,13 +61,19 @@ export async function POST(req: Request) {
         imageUrl: data.imageUrl || null,
         maxPerUser: data.maxPerUser ?? 10,
         organizerId: user.id,
-        status: admin ? "APPROVED" : needsActivation ? "UNPAID" : "PENDING",
-        reviewedAt: admin ? new Date() : null,
+        status: needsActivation ? "UNPAID" : live ? "APPROVED" : "PENDING",
+        reviewedAt: live ? new Date() : null,
         ticketTypes: { create: ticketTypes },
       },
     });
-    if (admin) {
-      await audit({ actorId: user.id, action: "EVENT_PUBLISHED", targetType: "EVENT", targetId: event.id, summary: `Published ${event.title} (admin, no review)` });
+    if (live) {
+      await audit({
+        actorId: user.id,
+        action: "EVENT_PUBLISHED",
+        targetType: "EVENT",
+        targetId: event.id,
+        summary: `Published ${event.title} (${admin ? "admin" : "verified organizer"}, no review)`,
+      });
       later(() => sendEventReviewed(event.id));
     }
     return NextResponse.json({ event, needsActivation });

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireOwnEvent } from "@/lib/organizer";
 import { hasEnded, toLagosInput } from "@/lib/format";
 import { CAMPUSES } from "@/lib/campus";
-import { isAdmin } from "@/lib/auth";
+import { isAdmin, publishesWithoutReview } from "@/lib/auth";
 import { isAllFree } from "@/lib/pricing";
 import EmptyState from "@/components/EmptyState";
 import EventForm from "@/components/EventForm";
@@ -36,7 +36,8 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
         />
       ) : (
         <EventForm
-          autoApprove={isAdmin(user)}
+          autoApprove={publishesWithoutReview(user)}
+          noFee={isAdmin(user)}
           feeExempt={feeExempt}
           initial={{
             id: event.id,

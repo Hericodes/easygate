@@ -7,6 +7,9 @@ import EmptyState from "@/components/EmptyState";
 import RecordPayoutForm from "@/components/RecordPayoutForm";
 import PayoutRequestActions from "@/components/PayoutRequestActions";
 import StatTile from "@/components/StatTile";
+import VerifyOrganizerButton from "@/components/VerifyOrganizerButton";
+import { isVerifiedOrganizer } from "@/lib/auth";
+import { VERIFY_CHECKLIST } from "@/lib/organizer-verification";
 import { BanknoteIcon, CalendarIcon, LandmarkIcon, TrendingUpIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +33,7 @@ export default async function AdminPayouts() {
   const [people, eventFees, recent] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: all.map((b) => b.organizerId) } },
-      select: { id: true, name: true, email: true, payoutAccount: true },
+      select: { id: true, name: true, email: true, role: true, organizerVerifiedAt: true, payoutAccount: true },
     }),
     prisma.eventActivation.aggregate({ where: { status: "PAID" }, _sum: { amountKobo: true }, _count: true }),
     prisma.payout.findMany({
@@ -44,7 +47,7 @@ export default async function AdminPayouts() {
   const requests = await prisma.payout.findMany({
     where: { kind: "WITHDRAWAL", status: "PENDING" },
     orderBy: { createdAt: "asc" },
-    include: { organizer: { select: { name: true, email: true, payoutAccount: true } } },
+    include: { organizer: { select: { id: true, name: true, email: true, role: true, organizerVerifiedAt: true, payoutAccount: true } } },
   });
   const byId = new Map(people.map((p) => [p.id, p]));
   const sum = (f: (b: (typeof all)[number]) => number) => all.reduce((n, b) => n + f(b), 0);
@@ -107,6 +110,15 @@ export default async function AdminPayouts() {
                       <span className="text-hot">No bank account saved: decline it and ask the organizer to add one.</span>
                     )}
                   </div>
+                  {!isVerifiedOrganizer(p.organizer) && (
+                    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                      <p className="min-w-0 flex-1">
+                        <span className="font-semibold">Not verified yet: verify before paying. </span>
+                        {VERIFY_CHECKLIST}
+                      </p>
+                      <VerifyOrganizerButton userId={p.organizer.id} name={p.organizer.name} verified={false} checklist={VERIFY_CHECKLIST} />
+                    </div>
+                  )}
                   <PayoutRequestActions payoutId={p.id} amountLabel={money(p.amountKobo)} />
                 </li>
               );
@@ -159,7 +171,10 @@ export default async function AdminPayouts() {
             return (
               <li key={b.organizerId} className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 sm:px-5">
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold text-ink">{p?.name ?? "Deleted account"}</p>
+                  <p className="font-bold text-ink">
+                    {p?.name ?? "Deleted account"}
+                    {p && !isVerifiedOrganizer(p) && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">Not verified</span>}
+                  </p>
                   <p className="truncate text-xs text-muted">{p?.email}</p>
                   <p className="mt-1 text-xs text-muted">
                     {acct ? (

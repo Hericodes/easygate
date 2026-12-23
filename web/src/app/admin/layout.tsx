@@ -10,7 +10,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await requireAdmin();
   const [pendingEvents, pendingApplications, openHelp, refundsToRetry] = await Promise.all([
     prisma.event.count({ where: { status: "PENDING" } }),
-    prisma.organizerApplication.count({ where: { status: "PENDING" } }),
+    // Organizers needing an admin: applications from before open hosting, and unverified ones who asked to be
+    // verified or are waiting for a payout.
+    Promise.all([
+      prisma.organizerApplication.count({ where: { status: "PENDING" } }),
+      prisma.user.count({
+        where: {
+          role: "ORGANIZER",
+          organizerVerifiedAt: null,
+          OR: [{ verificationRequestedAt: { not: null } }, { payouts: { some: { kind: "WITHDRAWAL", status: "PENDING" } } }],
+        },
+      }),
+    ]).then(([a, b]) => a + b),
     prisma.supportRequest.count({ where: { status: "OPEN" } }),
     prisma.order.count({ where: { status: "REFUND_PENDING", refundRequestedAt: null } }),
   ]);

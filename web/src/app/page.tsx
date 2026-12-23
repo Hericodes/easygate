@@ -91,7 +91,7 @@ function HostBanner({ organizer }: { organizer: boolean }) {
             Sell tickets online, stop fake tickets at the gate, and check guests in with your phone camera.
           </p>
           <Link href={organizer ? "/organizer/events/new" : "/organizers/apply"} className="btn-white mt-7">
-            {organizer ? "Create an event" : "Become an organizer"}
+            {organizer ? "Create an event" : "Start hosting"}
             <ArrowRightIcon className="h-4 w-4" strokeWidth={2.2} />
           </Link>
         </div>

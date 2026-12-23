@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isOrganizer } from "@/lib/auth";
+import { getCurrentUser, isOrganizer, isVerifiedOrganizer, needsEmailVerification } from "@/lib/auth";
+import { naira } from "@/lib/format";
+import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
 import ApplyForm from "@/components/ApplyForm";
+import VerifyEmailNotice from "@/components/VerifyEmailNotice";
 import PartnerCredit from "@/components/PartnerCredit";
 import { CheckIcon, CreditCardIcon, ScanIcon, ShieldCheckIcon, TrendingUpIcon } from "@/components/icons";
 
@@ -16,12 +19,9 @@ const PERKS = [
 
 export default async function ApplyPage() {
   const user = await getCurrentUser();
-  const application = user
-    ? await prisma.organizerApplication.findFirst({
-        where: { userId: user.id },
-        orderBy: { createdAt: "desc" },
-      })
-    : null;
+  const organizer = isOrganizer(user);
+  const verified = isVerifiedOrganizer(user);
+  const eventCount = user && organizer ? await prisma.event.count({ where: { organizerId: user.id } }) : 0;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_440px]">
@@ -32,9 +32,11 @@ export default async function ApplyPage() {
             Host your event on <em className="font-normal text-brand-600">Look4Event.</em>
           </h1>
           <p className="mt-4 max-w-lg text-muted">
-            To keep events on Look4Event genuine, organizers are verified before they can sell tickets. Apply here and
-            we&apos;ll review your application, usually within 48 hours.
+            Anyone can host on Look4Event. Tell us who you are and create your first event straight away. Our team checks
+            each event before it goes live, until we&apos;ve verified you; verified organizers publish instantly and get a
+            Verified badge. We verify you before your first payout.
           </p>
+          <p className="mt-2 max-w-lg text-sm text-muted">Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</p>
         </div>
         <ul className="mt-8 grid gap-x-8 gap-y-6 border-t border-line pt-8 sm:grid-cols-2">
           {PERKS.map(({ Icon, title, text }, i) => (
@@ -56,36 +58,34 @@ export default async function ApplyPage() {
         {!user ? (
           <div className="space-y-3 text-center">
             <h2 className="text-lg font-bold">First, create a free account</h2>
-            <p className="text-sm text-muted">You&apos;ll apply with your Look4Event account.</p>
+            <p className="text-sm text-muted">You&apos;ll host with your Look4Event account.</p>
             <Link href="/signup?next=/organizers/apply" className="btn-primary w-full">Sign up</Link>
             <Link href="/login?next=/organizers/apply" className="btn-ghost w-full">I have an account</Link>
           </div>
-        ) : isOrganizer(user) ? (
+        ) : organizer ? (
           <div className="space-y-3 text-center">
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-accent text-white">
               <CheckIcon className="h-7 w-7" />
             </span>
-            <h2 className="text-lg font-bold">You&apos;re an approved organizer</h2>
-            <Link href="/organizer" className="btn-primary w-full">Go to dashboard</Link>
-          </div>
-        ) : application?.status === "PENDING" ? (
-          <div className="space-y-2 text-center">
-            <h2 className="text-lg font-bold">Application under review</h2>
+            <h2 className="text-lg font-bold">{verified ? "You're a verified organizer" : "You can host events"}</h2>
             <p className="text-sm text-muted">
-              We received your application for <strong>{application.orgName}</strong>. We&apos;ll
-              contact you on {application.phone}. Once approved, the organizer dashboard appears
-              in your menu.
+              {verified
+                ? "Your events go live as soon as you publish them."
+                : "Our team checks each of your events before it goes live. We'll verify you before your first payout."}
             </p>
+            <Link href={eventCount ? "/organizer" : "/organizer/events/new"} className="btn-primary w-full">
+              {eventCount ? "Go to dashboard" : "Create your first event"}
+            </Link>
+          </div>
+        ) : needsEmailVerification(user) ? (
+          <div className="space-y-4">
+            <h2 className="text-lg font-bold">Start hosting</h2>
+            <VerifyEmailNotice email={user.email} reason="You need a confirmed email to host events." />
           </div>
         ) : (
           <>
-            {application?.status === "REJECTED" && (
-              <div className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                Your last application wasn&apos;t approved
-                {application.reviewNote ? `: ${application.reviewNote}` : "."} You can apply again.
-              </div>
-            )}
-            <h2 className="mb-4 text-lg font-bold">Organizer application</h2>
+            <h2 className="text-lg font-bold">Start hosting</h2>
+            <p className="mb-4 mt-1 text-sm text-muted">Takes a minute. You can create your event right after.</p>
             <ApplyForm />
           </>
         )}

@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { later } from "@/lib/later";
 import { sendPayoutRecorded } from "@/lib/notify";
 import { money } from "@/lib/format";
+import { assertVerifiedForPayout } from "@/lib/organizer-verification";
 
 /** What every organizer is owed. */
 export async function GET() {
@@ -31,6 +32,7 @@ export async function POST(req: Request) {
     const data = schema.parse(await req.json());
     const organizer = await prisma.user.findUnique({ where: { id: data.organizerId }, select: { id: true, name: true } });
     if (!organizer) return jsonError("Organizer not found", 404);
+    await assertVerifiedForPayout(organizer.id);
     const payout = await prisma.payout.create({
       data: {
         organizerId: organizer.id,

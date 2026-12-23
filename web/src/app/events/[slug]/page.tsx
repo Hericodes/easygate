@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isAdmin } from "@/lib/auth";
+import { getCurrentUser, isAdmin, isVerifiedOrganizer } from "@/lib/auth";
 import { imageIdFromUrl } from "@/lib/images";
 import { availability, categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
 import { shareCaption, shareDescription } from "@/lib/event-share";
@@ -27,7 +27,9 @@ const getEvent = cache((slug: string) =>
     where: { slug },
     include: {
       ticketTypes: { orderBy: { priceKobo: "asc" } },
-      organizer: { select: { id: true, name: true, avatarUrl: true, _count: { select: { followers: true } } } },
+      organizer: {
+        select: { id: true, name: true, avatarUrl: true, role: true, organizerVerifiedAt: true, _count: { select: { followers: true } } },
+      },
     },
   }),
 );
@@ -148,9 +150,11 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
               <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
               <p className="text-sm text-muted">
                 by <span className="font-semibold text-ink group-hover:text-brand-600">{event.organizer.name}</span>
-                <span className="ml-2 inline-flex items-center gap-1 text-accent">
-                  <ShieldCheckIcon className="h-4 w-4" /> Verified
-                </span>
+                {isVerifiedOrganizer(event.organizer) && (
+                  <span className="ml-2 inline-flex items-center gap-1 text-accent">
+                    <ShieldCheckIcon className="h-4 w-4" /> Verified
+                  </span>
+                )}
               </p>
             </Link>
             {user?.id !== event.organizerId && (

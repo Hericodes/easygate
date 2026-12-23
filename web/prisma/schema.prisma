@@ -18,6 +18,12 @@ model User {
   passwordHash    String? // null for accounts created with Google sign-in
   googleId        String?   @unique
   role            String    @default("STUDENT") // STUDENT | ORGANIZER | ADMIN | SUPER_ADMIN
+  // Set when an admin has checked who this organizer is (always before their first payout). Their events go
+  // live without review and show a "Verified organizer" badge. Anyone can host; unverified organizers' events
+  // wait for an admin.
+  organizerVerifiedAt DateTime?
+  // When an unverified organizer pressed "Get verified" (cleared once an admin decides).
+  verificationRequestedAt DateTime?
   campus          String? // campus code from lib/campus.ts
   phone           String?
   avatarUrl       String? // profile photo, e.g. /api/images/<id>

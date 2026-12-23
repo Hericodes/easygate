@@ -3,11 +3,14 @@ import { prisma } from "./db";
 import { UserError } from "./api";
 import { audit } from "./audit";
 import { FREE_EVENT_FEE_KOBO } from "./pricing";
+import { publishesWithoutReview } from "./auth";
+import { later } from "./later";
+import { sendEventReviewed } from "./notify";
 
 /**
  * The N500 fee to submit a free event. An event where every ticket is free starts as UNPAID and
- * stays hidden (not even in the admin review queue) until the organizer pays; then it becomes
- * PENDING like any other event. The payment belongs to the event: a rejected event can be fixed and
+ * stays hidden (not even in the admin review queue) until the organizer pays, verified or not; then it
+ * becomes PENDING like any other event, or goes live at once for a verified organizer. The payment belongs to the event: a rejected event can be fixed and
  * resubmitted without paying again. Admins' own events don't pay.
  */
 
@@ -40,13 +43,18 @@ export type ActivationResult =
  * the webhook can both arrive. Sends the event to review.
  */
 export async function confirmActivation(reference: string, paidAmountKobo?: number): Promise<ActivationResult> {
-  const activation = await prisma.eventActivation.findUnique({ where: { reference }, include: { event: { select: { title: true } } } });
+  const activation = await prisma.eventActivation.findUnique({
+    where: { reference },
+    include: { event: { select: { title: true, organizer: { select: { role: true, organizerVerifiedAt: true } } } } },
+  });
   if (!activation) return { ok: false, reason: "not-found" };
   if (paidAmountKobo !== undefined && paidAmountKobo < activation.amountKobo) {
     await prisma.eventActivation.updateMany({ where: { id: activation.id, status: "PENDING" }, data: { status: "FAILED" } });
     return { ok: false, reason: "underpaid", eventId: activation.eventId };
   }
 
+  const goesLive = publishesWithoutReview(activation.event.organizer);
+  let published = false;
   const claimed = await prisma.$transaction(async (tx) => {
     const n = await tx.eventActivation.updateMany({
       where: { id: activation.id, status: { not: "PAID" } },
@@ -55,7 +63,11 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
     if (n.count === 0) return false;
     await tx.event.update({ where: { id: activation.eventId }, data: { activationPaidAt: new Date() } });
     // Only an event still waiting for the fee moves on; one an admin already handled keeps its status.
-    await tx.event.updateMany({ where: { id: activation.eventId, status: "UNPAID" }, data: { status: "PENDING" } });
+    const moved = await tx.event.updateMany({
+      where: { id: activation.eventId, status: "UNPAID" },
+      data: goesLive ? { status: "APPROVED", reviewedAt: new Date() } : { status: "PENDING" },
+    });
+    published = goesLive && moved.count > 0;
     return true;
   });
 
@@ -65,8 +77,9 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
       action: "EVENT_FEE_PAID",
       targetType: "EVENT",
       targetId: activation.eventId,
-      summary: `Paid the free-event fee for ${activation.event.title}; sent for review`,
+      summary: `Paid the free-event fee for ${activation.event.title}; ${published ? "published (verified organizer)" : "sent for review"}`,
     });
+    if (published) later(() => sendEventReviewed(activation.eventId));
   }
   return { ok: true, eventId: activation.eventId, newlyPaid: claimed };
 }

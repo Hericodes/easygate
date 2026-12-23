@@ -13,6 +13,7 @@ import StaffPanel from "@/components/StaffPanel";
 import StatTile from "@/components/StatTile";
 import PayEventFeeButton from "@/components/PayEventFeeButton";
 import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
+import { publishesWithoutReview } from "@/lib/auth";
 import { buyerPrice } from "@/lib/pricing";
 import TrackingLinksPanel from "@/components/TrackingLinksPanel";
 import { BanknoteIcon, CheckIcon, ChevronLeftIcon, PencilIcon, ScanIcon, TicketIcon, TrendingUpIcon } from "@/components/icons";
@@ -29,6 +30,9 @@ export default async function ManageEventPage({
   const { id } = await params;
   const { saved, fee } = await searchParams;
   const { event } = await requireOwnEvent(id);
+  // A verified organizer's event goes live once the free-event fee is paid; others go to review.
+  const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
+  const liveAfterFee = publishesWithoutReview(owner);
   const [tickets, paid, refunds, days, staff, links, linkSales] = await Promise.all([
     prisma.ticket.findMany({
       where: { eventId: id },
@@ -101,15 +105,18 @@ export default async function ManageEventPage({
         )}
         {fee === "paid" && event.status !== "UNPAID" && (
           <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
-            <span className="font-bold">Payment received. </span>Your event has been sent for review.
+            <span className="font-bold">Payment received. </span>
+            {event.status === "APPROVED" ? "Your event is live." : "Your event has been sent for review."}
           </p>
         )}
         {event.status === "UNPAID" && !cancelled && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
             <p className="min-w-0 flex-1">
               <span className="font-bold">{fee === "failed" ? "The payment didn't go through. " : "One step left. "}</span>
-              Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit. After you pay, an admin reviews your event; if it isn&apos;t
-              approved you can fix it and resubmit without paying again.
+              Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.{" "}
+              {liveAfterFee
+                ? "After you pay, your event goes live."
+                : "After you pay, an admin reviews your event; if it isn't approved you can fix it and resubmit without paying again."}
             </p>
             <PayEventFeeButton eventId={id} label={`Pay ${naira(FREE_EVENT_FEE_KOBO)} and submit`} />
           </div>

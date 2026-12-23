@@ -226,7 +226,7 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
         notes.push({
           id: `application-${application.id}`,
           kind: "organizer",
-          title: "You're now a verified organizer",
+          title: "You can host events now",
           body: "Create your first event and start selling tickets.",
           href: "/organizer/events/new",
           at: reviewedAt,

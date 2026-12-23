@@ -6,6 +6,8 @@ import EmptyState from "@/components/EmptyState";
 import EventCover from "@/components/EventCover";
 import EventStatusChip from "@/components/EventStatusChip";
 import StatTile from "@/components/StatTile";
+import UnverifiedOrganizerNotice from "@/components/UnverifiedOrganizerNotice";
+import { isVerifiedOrganizer } from "@/lib/auth";
 import {
   BanknoteIcon,
   CalendarIcon,
@@ -20,6 +22,10 @@ export const dynamic = "force-dynamic";
 
 export default async function OrganizerDashboard() {
   const user = await requireOrganizer();
+  const verified = isVerifiedOrganizer(user);
+  const me = verified
+    ? null
+    : await prisma.user.findUnique({ where: { id: user.id }, select: { verificationRequestedAt: true, payoutAccount: { select: { id: true } } } });
   const events = await prisma.event.findMany({
     where: { organizerId: user.id },
     orderBy: { startsAt: "desc" },
@@ -49,6 +55,11 @@ export default async function OrganizerDashboard() {
         <p className="mt-2 text-muted">
           {upcoming === 1 ? "1 upcoming event" : `${upcoming} upcoming events`}. Here&apos;s how your sales are going.
         </p>
+        {me && (
+          <div className="mt-4">
+            <UnverifiedOrganizerNotice requested={Boolean(me.verificationRequestedAt)} hasBankAccount={Boolean(me.payoutAccount)} />
+          </div>
+        )}
         <div className="mt-5 flex flex-wrap gap-2.5">
           <Link href="/organizer/events/new" className="btn-primary">
             <PlusIcon className="h-4 w-4" strokeWidth={2.4} /> Create event

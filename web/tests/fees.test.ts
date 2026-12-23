@@ -45,10 +45,12 @@ describe("N500 free-event fee", () => {
     ticketTypes: prices.map((p, i) => ({ name: `T${i}`, priceNaira: p, quantity: 50 })),
   });
 
+  /** A free event waiting for its fee, by an organizer who isn't verified (a verified one's would go live once paid). */
   async function unpaidFreeEvent() {
     const made = await makeEvent({ priceKobo: 0 });
     await prisma.event.update({ where: { id: made.event.id }, data: { status: "UNPAID", reviewedAt: null } });
-    return made;
+    await prisma.user.update({ where: { id: made.organizer.id }, data: { organizerVerifiedAt: null } });
+    return { ...made, organizer: { ...made.organizer, organizerVerifiedAt: null } };
   }
 
   it("knows which events are all free", () => {

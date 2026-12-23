@@ -33,7 +33,7 @@ export default function HeroSection({ season, top }: { season: Season | null; to
               <em className="font-normal text-brand-600">{second}</em>
             </h1>
             <p className="mt-5 max-w-md text-[15px] leading-relaxed text-muted sm:text-base">
-              Parties, concerts, talks and more, from verified organizers. Pay online and walk in with the QR code on your
+              Parties, concerts, talks and more, on your campus. Pay online and walk in with the QR code on your
               phone.
             </p>
           </>

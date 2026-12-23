@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { getCurrentUser, isAdmin, isOrganizer, needsEmailVerification, ROLE_LABEL } from "@/lib/auth";
+import { getCurrentUser, isAdmin, isOrganizer, isVerifiedOrganizer, needsEmailVerification, ROLE_LABEL } from "@/lib/auth";
 import { campusInfo, CAMPUSES, multiCampus } from "@/lib/campus";
 import { countUnread, SEEN_COOKIE } from "@/lib/notifications";
 import { dateParts, naira, soonLabel } from "@/lib/format";
@@ -157,7 +157,7 @@ export default async function AccountPage() {
         {/* Side column (between the next event and the forms on phones) */}
         <aside className="space-y-5 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {organizer ? (
-            <OrganizerCard hosted={hosted} />
+            <OrganizerCard hosted={hosted} verified={isVerifiedOrganizer(session)} />
           ) : application?.status === "PENDING" ? (
             <div className="card animate-fade-up flex gap-3.5 p-5" style={{ animationDelay: "60ms" }}>
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-600">
@@ -332,11 +332,17 @@ function NextEvent({ ticket }: { ticket: NextTicket }) {
   );
 }
 
-function OrganizerCard({ hosted }: { hosted: number }) {
+function OrganizerCard({ hosted, verified }: { hosted: number; verified: boolean }) {
   return (
     <section className="hero-surface grain animate-fade-up rounded-2xl p-6 text-page" style={{ animationDelay: "60ms" }}>
       <p className="eyebrow flex items-center gap-1.5 text-[#e8c99b]">
-        <BadgeCheckIcon className="h-4 w-4" /> Verified organizer
+        {verified ? (
+          <>
+            <BadgeCheckIcon className="h-4 w-4" /> Verified organizer
+          </>
+        ) : (
+          "Organizer · not verified yet"
+        )}
       </p>
       <p className="mt-3 font-display text-5xl font-medium">{hosted.toLocaleString()}</p>
       <p className="text-sm text-page/65">{hosted === 1 ? "event created" : "events created"}</p>
@@ -365,9 +371,9 @@ function BecomeOrganizerCard() {
     <section className="hero-surface grain animate-fade-up rounded-2xl p-6 text-page" style={{ animationDelay: "60ms" }}>
       <p className="eyebrow text-[#e8c99b]">For organizers</p>
       <p className="mt-3 font-display text-2xl font-medium leading-snug">Hosting an event on campus?</p>
-      <p className="mt-2 text-sm text-page/65">Apply to become an organizer and sell tickets on Look4Event.</p>
+      <p className="mt-2 text-sm text-page/65">Anyone can sell tickets on Look4Event. Set up in a minute.</p>
       <Link href="/organizers/apply" className="btn-white mt-5 h-10 w-full">
-        Become an organizer
+        Start hosting
       </Link>
     </section>
   );

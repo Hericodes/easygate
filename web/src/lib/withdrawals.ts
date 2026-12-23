@@ -7,6 +7,7 @@ import { later } from "./later";
 import { sendWithdrawalUpdate } from "./notify";
 import { money } from "./format";
 import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS } from "./pricing";
+import { assertVerifiedForPayout } from "./organizer-verification";
 
 export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
 
@@ -20,7 +21,8 @@ export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
  *      with the bank transfer reference, or declines it with a reason (the money goes back to the balance);
  *   3. a paid payout the bank returned can be marked Reversed (the money goes back to the balance).
  *
- * Safety: a new or changed bank account can't receive a payout for 24 hours, and the organizer is emailed at each step.
+ * Safety: a new or changed bank account can't receive a payout for 24 hours, an organizer must be verified by an admin
+ * before a request can be marked paid (see lib/organizer-verification.ts), and the organizer is emailed at each step.
  * Statuses (Payout.kind WITHDRAWAL): PENDING (requested) → SUCCESS (paid) → REVERSED, or PENDING → FAILED (declined).
  */
 
@@ -96,6 +98,7 @@ export async function settleWithdrawal(
   const from = outcome === "REVERSED" ? "SUCCESS" : "PENDING";
   if (outcome === "SUCCESS" && !by.reference?.trim()) throw new UserError("Enter the bank transfer reference");
   if (outcome !== "SUCCESS" && !by.reason?.trim()) throw new UserError("Say why, so the organizer knows");
+  if (outcome === "SUCCESS") await assertVerifiedForPayout(payout.organizerId);
 
   const changed = await prisma.payout.updateMany({
     where: { id: payout.id, status: from },

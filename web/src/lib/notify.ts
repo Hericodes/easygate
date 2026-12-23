@@ -101,6 +101,21 @@ export async function sendRefundNotice(orderId: string) {
   });
 }
 
+/** "You're a verified organizer": their events now go live without waiting, and they can be paid out. */
+export async function sendOrganizerVerified(userId: string) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true } });
+  if (!user) return;
+  const { html, text } = layout({
+    heading: "You're a verified organizer",
+    paragraphs: [
+      `Hi ${user.name.split(" ")[0]}, we've checked your details. Your profile and events now show the Verified organizer badge.`,
+      "From now on your events go live as soon as you publish them, and your payout requests can be paid.",
+    ],
+    button: { label: "Open your dashboard", href: "/organizer" },
+  });
+  await sendEmail({ to: user.email, subject: "You're a verified organizer on Look4Event", html, text });
+}
+
 export async function sendApplicationReviewed(applicationId: string) {
   const app = await prisma.organizerApplication.findUnique({
     where: { id: applicationId },
@@ -109,11 +124,11 @@ export async function sendApplicationReviewed(applicationId: string) {
   if (!app || app.status === "PENDING") return;
   const approved = app.status === "APPROVED";
   const { html, text } = layout({
-    heading: approved ? "You're now a verified organizer" : "About your organizer application",
+    heading: approved ? "You can host events now" : "About your organizer application",
     paragraphs: approved
       ? [
-          `Congratulations ${app.user.name.split(" ")[0]}, ${app.orgName} can now sell tickets on Look4Event.`,
-          "Create your first event, upload the flyer and set your ticket prices. An admin checks each event before it goes live.",
+          `Hi ${app.user.name.split(" ")[0]}, ${app.orgName} can now sell tickets on Look4Event.`,
+          "Create your first event, upload the flyer and set your ticket prices. An admin checks each event before it goes live until we've verified you.",
         ]
       : [
           `Hi ${app.user.name.split(" ")[0]}, we couldn't approve the application for ${app.orgName} this time.`,
@@ -124,7 +139,7 @@ export async function sendApplicationReviewed(applicationId: string) {
   });
   await sendEmail({
     to: app.user.email,
-    subject: approved ? "Your Look4Event organizer account is approved" : "Your Look4Event organizer application",
+    subject: approved ? "You can host events on Look4Event" : "Your Look4Event organizer application",
     html,
     text,
   });

@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { isAllFree } from "./pricing";
 import { prisma } from "./db";
 import { UserError } from "./api";
-import { isAdmin, type SessionUser } from "./auth";
+import { isAdmin, publishesWithoutReview, type SessionUser } from "./auth";
 import { isCampus } from "./campus";
 import { dateParts, eventTimesProblem, hasEnded } from "./format";
 import { ownsFlyer } from "./images";
@@ -11,7 +11,7 @@ import { audit } from "./audit";
 import { refundOrder, releaseOrder } from "./tickets";
 import { later } from "./later";
 import { layout, sendEmail } from "./email";
-import { sendEventChanged } from "./notify";
+import { sendEventChanged, sendEventReviewed } from "./notify";
 
 /** An event the user may manage: its organizer, or any admin. Throws 404/403 otherwise. */
 export async function loadManagedEvent(eventId: string, user: SessionUser | null) {
@@ -33,7 +33,8 @@ const fmt = (d: Date) => {
  *  - its quantity can't go below what's sold or being paid for
  *  - a ticket type can only be removed if nobody ever ordered it
  * Ticket holders are emailed when the date, time or venue changes.
- * A rejected event goes back to review when edited; edits to a live event are flagged for admins.
+ * A rejected event goes back to review when edited (even a verified organizer's); edits to a live event are
+ * flagged for admins.
  */
 export async function updateEvent(eventId: string, user: SessionUser, data: EventInput) {
   const event = await loadManagedEvent(eventId, user);
@@ -71,6 +72,8 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   const nowFree = isAllFree(data.ticketTypes.map((t) => ({ priceKobo: toKobo(t.priceNaira) })));
   const becameFree = nowFree && !isAllFree(event.ticketTypes);
   const needsFee = !admin && !event.activationPaidAt && (event.status === "UNPAID" ? nowFree : becameFree);
+  // An event waiting for the fee that now has paid tickets: a verified organizer's goes live, others go to review.
+  const published = !needsFee && event.status === "UNPAID" && !admin && publishesWithoutReview(user);
   await prisma.$transaction(async (tx) => {
     for (const t of removed) {
       const orders = await tx.order.count({ where: { ticketTypeId: t.id } });
@@ -116,7 +119,9 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         ...(needsFee
           ? { status: "UNPAID" } // hidden until the free-event fee is paid
           : event.status === "UNPAID"
-            ? { status: "PENDING" } // now has paid tickets, so no fee: straight to review
+            ? published
+              ? { status: "APPROVED", reviewedAt: new Date() } // now has paid tickets, verified organizer: live
+              : { status: "PENDING" } // now has paid tickets, so no fee: straight to review
             : event.status === "REJECTED" && !admin
               ? { status: "PENDING", reviewNote: null, reviewedAt: null } // fixed and sent back for review
               : event.status === "APPROVED" && !admin
@@ -135,6 +140,7 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
     detail: { changes },
   });
   if (changes.length) later(() => sendEventChanged(eventId, changes));
+  if (published) later(() => sendEventReviewed(eventId));
   return prisma.event.findUniqueOrThrow({ where: { id: eventId }, include: { ticketTypes: true } });
 }
 

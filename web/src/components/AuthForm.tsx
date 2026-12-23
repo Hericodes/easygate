@@ -190,7 +190,7 @@ export default function AuthForm({
         <p className="mt-2 text-center text-sm text-muted">
           Want to sell tickets for your event?{" "}
           <Link href="/organizers/apply" className="font-semibold text-brand-600 hover:underline">
-            Apply to be an organizer
+            Start hosting
           </Link>
         </p>
       </div>

@@ -3,6 +3,8 @@ import { requireOrganizer } from "@/lib/organizer";
 import { balanceFor, earningsByEvent } from "@/lib/payouts";
 import { accountHoldUntil } from "@/lib/withdrawals";
 import EarningsView from "@/components/EarningsView";
+import UnverifiedOrganizerNotice from "@/components/UnverifiedOrganizerNotice";
+import { isVerifiedOrganizer } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,5 +27,13 @@ export default async function PayoutsPage() {
       ? `For your security, your new bank account can receive payouts from ${lagos(hold)}.`
       : null;
 
-  return <EarningsView balance={balance} payouts={payouts} byEvent={byEvent} account={account} holdUntil={hold} blockedReason={blockedReason} />;
+  const view = <EarningsView balance={balance} payouts={payouts} byEvent={byEvent} account={account} holdUntil={hold} blockedReason={blockedReason} />;
+  if (isVerifiedOrganizer(user)) return view;
+  const me = await prisma.user.findUnique({ where: { id: user.id }, select: { verificationRequestedAt: true } });
+  return (
+    <div className="space-y-5">
+      <UnverifiedOrganizerNotice payouts requested={Boolean(me?.verificationRequestedAt)} hasBankAccount={Boolean(account)} />
+      {view}
+    </div>
+  );
 }

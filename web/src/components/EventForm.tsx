@@ -48,17 +48,19 @@ function howLong(start: string, end: string): { ok: boolean; text: string } | nu
 }
 
 /**
- * Create an event, or edit one (`initial`). `autoApprove`: admins' events go live straight away;
- * everyone else's wait for review.
+ * Create an event, or edit one (`initial`). `autoApprove`: admins' and verified organizers' events go live
+ * straight away; everyone else's wait for review. `noFee`: admins don't pay the free-event fee (everyone else does).
  */
 export default function EventForm({
   autoApprove = false,
+  noFee = false,
   feeExempt = false,
   initial,
   campuses = [],
   defaultCampus,
 }: {
   autoApprove?: boolean;
+  noFee?: boolean;
   /** Doesn't need the free-event fee (already paid, or free since before the fee existed). */
   feeExempt?: boolean;
   initial?: EventFormInitial;
@@ -79,7 +81,7 @@ export default function EventForm({
   const [endsAt, setEndsAt] = useState(initial?.endsAt ?? "");
   const runs = howLong(startsAt, endsAt);
 
-  const needsFee = !autoApprove && !feeExempt && ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
+  const needsFee = !noFee && !feeExempt && ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
   const submitLabelFee = needsFee ? ` and pay ${naira(FREE_EVENT_FEE_KOBO)}` : "";
 
   function updateTT(i: number, patch: Partial<TT>) {
@@ -219,8 +221,10 @@ export default function EventForm({
         </p>
         {needsFee && (
           <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
-            <strong>Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</strong> You&apos;ll pay it online next; then an admin
-            reviews your event. If it isn&apos;t approved, you can fix it and resubmit without paying again.
+            <strong>Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</strong> You&apos;ll pay it online next;{" "}
+            {autoApprove
+              ? "then your event goes live."
+              : "then an admin reviews your event. If it isn't approved, you can fix it and resubmit without paying again."}
           </p>
         )}
         {ticketTypes.map((t, i) => {
@@ -307,10 +311,10 @@ export default function EventForm({
             ? "Saving…"
             : editing
               ? `Save changes${submitLabelFee}`
-              : autoApprove
-                ? "Publish event"
-                : needsFee
-                  ? `Continue to pay ${naira(FREE_EVENT_FEE_KOBO)}`
+              : needsFee
+                ? `Continue to pay ${naira(FREE_EVENT_FEE_KOBO)}`
+                : autoApprove
+                  ? "Publish event"
                   : "Submit event for review"}
       </button>
     </form>
