@@ -1,4 +1,3 @@
-import { buyerPrice } from "./pricing";
 // All events are at OOU, so dates and times always show in Nigerian time,
 // whatever timezone the server runs in.
 const TZ = "Africa/Lagos";
@@ -140,9 +139,12 @@ export function availability(ticketTypes: readonly { quantity: number; sold: num
   return { capacity, left, soldOut, sellingFast: !soldOut && (left <= 20 || left / capacity <= 0.2) };
 }
 
-/** Cheapest price a buyer pays, in kobo, service fee included (0 = free). */
+/**
+ * Cheapest ticket price, in kobo, as the organizer set it (0 = free). Listings show this round price; the service
+ * fee is shown next to each ticket and added at checkout.
+ */
 export function lowestPrice(ticketTypes: readonly { priceKobo: number }[]) {
-  return ticketTypes.length ? Math.min(...ticketTypes.map((t) => buyerPrice(t.priceKobo))) : 0;
+  return ticketTypes.length ? Math.min(...ticketTypes.map((t) => t.priceKobo)) : 0;
 }
 
 /** The longest an event can run. Longer end times (typos like the wrong month) count as this. */

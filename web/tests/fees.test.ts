@@ -5,6 +5,7 @@ import { createOrder, fulfillOrder } from "@/lib/tickets";
 import { balanceFor } from "@/lib/payouts";
 import { confirmActivation, failActivation, startActivation } from "@/lib/activation";
 import { updateEvent } from "@/lib/event-manage";
+import { lowestPrice } from "@/lib/format";
 import { makeEvent, makeUser, resetDb } from "./helpers";
 
 beforeEach(resetDb);
@@ -15,6 +16,12 @@ describe("7% service fee", () => {
     expect(buyerPrice(200_000)).toBe(214_000); // buyer pays N2,140
     expect(ticketFee(75_000)).toBe(5_300); // N750 -> N52.50 -> N53
     expect(ticketFee(0)).toBe(0);
+  });
+
+  it("is left out of listing prices: events show the organizer's round price", () => {
+    expect(lowestPrice([{ priceKobo: 500_000 }, { priceKobo: 200_000 }])).toBe(200_000); // "From N2,000", not N2,140
+    expect(lowestPrice([{ priceKobo: 0 }, { priceKobo: 200_000 }])).toBe(0);
+    expect(lowestPrice([])).toBe(0);
   });
 
   it("is charged to the buyer while the organizer keeps the full price", async () => {

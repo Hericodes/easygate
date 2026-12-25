@@ -252,7 +252,10 @@ function TicketOption({ ticket, selected, onSelect }: { ticket: TicketType; sele
           {soldOut ? "Sold out" : left <= 20 ? `Only ${left} left` : `${left} available`}
         </Muted>
       </View>
-      <Text style={{ fontFamily: fonts.bold, fontSize: 16 }}>{naira(buyerPrice(ticket.priceKobo))}</Text>
+      <View style={{ alignItems: "flex-end" }}>
+        <Text style={{ fontFamily: fonts.bold, fontSize: 16 }}>{naira(ticket.priceKobo)}</Text>
+        {ticket.priceKobo > 0 ? <Muted style={{ fontSize: 12 }}>+ {naira(ticketFee(ticket.priceKobo))} fee</Muted> : null}
+      </View>
       <Ionicons
         name={selected ? "radio-button-on" : "radio-button-off"}
         size={22}

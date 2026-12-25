@@ -3,7 +3,6 @@
  * Prices are in kobo. Every event is in Nigeria, so times always show in Lagos time (UTC+1, no
  * daylight saving). It's worked out by hand so it doesn't depend on the phone's timezone data.
  */
-import { buyerPrice } from "./pricing";
 
 const LAGOS_OFFSET_MS = 60 * 60 * 1000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -85,9 +84,12 @@ export function availability(ticketTypes: readonly Seats[]) {
   return { capacity, left, soldOut, sellingFast: !soldOut && (left <= 20 || left / Math.max(capacity, 1) <= 0.2) };
 }
 
-/** Cheapest price a buyer pays, in kobo, service fee included (0 = free). */
+/**
+ * Cheapest ticket price, in kobo, as the organizer set it (0 = free). Listings show this round price; the service
+ * fee is shown next to each ticket and added at checkout.
+ */
 export function lowestPrice(ticketTypes: readonly { priceKobo: number }[]) {
-  return ticketTypes.length ? Math.min(...ticketTypes.map((t) => buyerPrice(t.priceKobo))) : 0;
+  return ticketTypes.length ? Math.min(...ticketTypes.map((t) => t.priceKobo)) : 0;
 }
 
 /**

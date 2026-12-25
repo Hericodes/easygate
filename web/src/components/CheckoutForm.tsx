@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckIcon, ClockIcon, LockIcon, MinusIcon, PlusIcon, QrIcon, SmartphoneIcon, TicketIcon } from "./icons";
 import { money, naira } from "@/lib/format";
-import { buyerPrice, SERVICE_FEE_PERCENT, ticketFee } from "@/lib/pricing";
+import { SERVICE_FEE_PERCENT, ticketFee } from "@/lib/pricing";
 
 type TT = { id: string; name: string; priceKobo: number; left: number };
 
@@ -90,7 +90,10 @@ export default function CheckoutForm({
                       {soldOut ? "Sold out" : t.left <= 20 ? `Only ${t.left} left` : `${t.left.toLocaleString()} available`}
                     </span>
                   </span>
-                  <span className="font-extrabold text-ink">{naira(buyerPrice(t.priceKobo))}</span>
+                  <span className="text-right">
+                    <span className="block font-extrabold text-ink">{naira(t.priceKobo)}</span>
+                    {t.priceKobo > 0 && <span className="block text-[11px] text-muted">+ {naira(ticketFee(t.priceKobo))} fee</span>}
+                  </span>
                 </label>
               );
             })}
