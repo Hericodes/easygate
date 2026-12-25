@@ -35,12 +35,8 @@ export default function StaffPanel({ eventId, initial }: { eventId: string; init
 
   return (
     <section className="card p-5">
-      <h2 className="font-bold">Door staff</h2>
-      <p className="mt-0.5 text-sm text-muted">
-        Friends who scan tickets at the gate. They only get the scanner for this event, not your sales or guest emails.
-      </p>
       {staff.length > 0 && (
-        <ul className="mt-3 divide-y divide-line rounded-xl ring-1 ring-line">
+        <ul className="mb-3 divide-y divide-line rounded-xl ring-1 ring-line">
           {staff.map((s) => (
             <li key={s.user.id} className="flex items-center gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
@@ -54,7 +50,7 @@ export default function StaffPanel({ eventId, initial }: { eventId: string; init
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="mt-3 flex gap-2">
+      <form onSubmit={add} className="flex gap-2">
         <input
           type="email"
           required

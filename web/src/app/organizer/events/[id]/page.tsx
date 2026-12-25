@@ -3,22 +3,30 @@ import { prisma } from "@/lib/db";
 import { requireOwnEvent } from "@/lib/organizer";
 import { eventDate, hasEnded, money, naira } from "@/lib/format";
 import { campusInfo } from "@/lib/campus";
-import { siteUrl } from "@/lib/site";
 import { dailySales } from "@/lib/analytics";
-import CancelEventPanel from "@/components/CancelEventPanel";
 import EventCover from "@/components/EventCover";
 import EventStatusChip from "@/components/EventStatusChip";
 import SalesChart from "@/components/SalesChart";
-import StaffPanel from "@/components/StaffPanel";
 import StatTile from "@/components/StatTile";
 import PayEventFeeButton from "@/components/PayEventFeeButton";
 import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
 import { publishesWithoutReview } from "@/lib/auth";
 import { buyerPrice } from "@/lib/pricing";
-import TrackingLinksPanel from "@/components/TrackingLinksPanel";
-import PromoCodesPanel from "@/components/PromoCodesPanel";
-import { promoCodesWithUsage } from "@/lib/promo";
-import { BanknoteIcon, CheckIcon, ChevronLeftIcon, PencilIcon, ScanIcon, TicketIcon, TrendingUpIcon } from "@/components/icons";
+import {
+  BanknoteIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  LinkIcon,
+  PencilIcon,
+  ScanIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  TagIcon,
+  TicketIcon,
+  TrendingUpIcon,
+  UsersIcon,
+} from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -35,33 +43,24 @@ export default async function ManageEventPage({
   // A verified organizer's event goes live once the free-event fee is paid; others go to review.
   const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
   const liveAfterFee = publishesWithoutReview(owner);
-  const [tickets, paid, refunds, days, staff, links, linkSales, promoCodes] = await Promise.all([
-    prisma.ticket.findMany({
-      where: { eventId: id },
-      include: { user: { select: { name: true, email: true } }, ticketType: { select: { name: true } } },
-      orderBy: { createdAt: "desc" },
-    }),
+  const [ticketCount, checkedIn, paid, refunds, days, staffCount, linkCount, fromLinks, activeCodes] = await Promise.all([
+    prisma.ticket.count({ where: { eventId: id, voidedAt: null } }),
+    prisma.ticket.count({ where: { eventId: id, voidedAt: null, checkedInAt: { not: null } } }),
     prisma.order.aggregate({ where: { eventId: id, status: "PAID" }, _sum: { amountKobo: true, feeKobo: true }, _count: true }),
     prisma.order.count({ where: { eventId: id, status: { in: ["REFUND_PENDING", "REFUNDED"] } } }),
     dailySales(id),
-    prisma.eventStaff.findMany({ where: { eventId: id }, orderBy: { createdAt: "asc" }, select: { id: true, user: { select: { id: true, name: true, email: true } } } }),
-    prisma.trackingLink.findMany({ where: { eventId: id }, orderBy: { createdAt: "asc" } }),
-    prisma.order.groupBy({
-      by: ["source"],
-      where: { eventId: id, status: "PAID", source: { not: null } },
-      _sum: { quantity: true, amountKobo: true, feeKobo: true },
-      _count: true,
-    }),
-    promoCodesWithUsage(id),
+    prisma.eventStaff.count({ where: { eventId: id } }),
+    prisma.trackingLink.count({ where: { eventId: id } }),
+    prisma.order.aggregate({ where: { eventId: id, status: "PAID", source: { not: null } }, _sum: { quantity: true } }).then((r) => r._sum.quantity ?? 0),
+    prisma.promoCode.count({ where: { eventId: id, active: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
   ]);
-  const valid = tickets.filter((t) => !t.voidedAt);
-  const checkedIn = valid.filter((t) => t.checkedInAt).length;
   const gross = paid._sum.amountKobo ?? 0;
   const earnings = gross - (paid._sum.feeKobo ?? 0);
   const ended = hasEnded(event);
   const cancelled = Boolean(event.cancelledAt);
-  const bySource = new Map(linkSales.map((s) => [s.source, s]));
-  const fromLinks = linkSales.reduce((n, s) => n + (s._sum.quantity ?? 0), 0);
+  const open = !cancelled && !ended;
+  const hasPaidTickets = event.ticketTypes.some((t) => t.priceKobo > 0);
+  const tool = (path: string) => `/organizer/events/${id}/${path}`;
 
   return (
     <div className="space-y-6">
@@ -140,11 +139,11 @@ export default async function ManageEventPage({
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <StatTile label="Tickets sold" value={valid.length.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} />
+        <StatTile label="Tickets sold" value={ticketCount.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} />
         <StatTile
           label="Checked in"
           value={checkedIn.toLocaleString()}
-          hint={`of ${valid.length.toLocaleString()} tickets`}
+          hint={`of ${ticketCount.toLocaleString()} tickets`}
           icon={<CheckIcon className="h-5 w-5" />}
           delay={70}
         />
@@ -158,6 +157,38 @@ export default async function ManageEventPage({
         />
       </div>
 
+      <section aria-label="Event tools" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ToolCard
+          href={tool("attendees")}
+          icon={<UsersIcon className="h-5 w-5" />}
+          title="Attendees"
+          summary={ticketCount ? `${ticketCount.toLocaleString()} ${ticketCount === 1 ? "ticket" : "tickets"} · ${checkedIn.toLocaleString()} checked in` : "No tickets yet"}
+        />
+        <ToolCard
+          href={tool("links")}
+          icon={<LinkIcon className="h-5 w-5" />}
+          title="Share links"
+          summary={linkCount ? `${linkCount} ${linkCount === 1 ? "link" : "links"} · ${fromLinks.toLocaleString()} tickets from them` : "See where your buyers come from"}
+        />
+        {open && hasPaidTickets && (
+          <ToolCard
+            href={tool("promo")}
+            icon={<TagIcon className="h-5 w-5" />}
+            title="Promo codes"
+            summary={activeCodes ? `${activeCodes} active` : "Give buyers a discount"}
+          />
+        )}
+        {!cancelled && (
+          <ToolCard
+            href={tool("staff")}
+            icon={<ShieldCheckIcon className="h-5 w-5" />}
+            title="Door staff"
+            summary={staffCount ? `${staffCount} ${staffCount === 1 ? "person" : "people"} can scan tickets` : "Add friends to scan at the gate"}
+          />
+        )}
+        {open && <ToolCard href={tool("settings")} icon={<SettingsIcon className="h-5 w-5" />} title="Edit or cancel" summary="Change details, or call the event off" />}
+      </section>
+
       <section className="card p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-bold">Tickets sold per day</h2>
@@ -168,31 +199,9 @@ export default async function ManageEventPage({
             <SalesChart days={days} />
           </div>
         ) : (
-          <p className="mt-2 text-sm text-muted">No sales yet. Share your event link (or a share link below) to get going.</p>
+          <p className="mt-2 text-sm text-muted">No sales yet. Share your event link to get going.</p>
         )}
       </section>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <TrackingLinksPanel
-          eventId={id}
-          origin={siteUrl()}
-          initial={links.map((l) => ({
-            ...l,
-            orders: bySource.get(l.code)?._count ?? 0,
-            tickets: bySource.get(l.code)?._sum.quantity ?? 0,
-            revenueKobo: (bySource.get(l.code)?._sum.amountKobo ?? 0) - (bySource.get(l.code)?._sum.feeKobo ?? 0),
-          }))}
-        />
-        <StaffPanel eventId={id} initial={staff} />
-      </div>
-
-      {!cancelled && !ended && (
-        <PromoCodesPanel
-          eventId={id}
-          paidTypes={event.ticketTypes.filter((t) => t.priceKobo > 0).map((t) => ({ id: t.id, name: t.name }))}
-          initial={promoCodes}
-        />
-      )}
 
       <div className="card overflow-hidden">
         <h2 className="border-b border-line p-4 font-bold">Ticket types</h2>
@@ -214,63 +223,20 @@ export default async function ManageEventPage({
           </tbody>
         </table>
       </div>
-
-      <div className="card overflow-x-auto">
-        <h2 className="border-b border-line p-4 font-bold">Attendees</h2>
-        {tickets.length === 0 ? (
-          <p className="p-6 text-sm text-muted">No tickets sold yet. Share your event link to get going.</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-line sm:hidden">
-              {tickets.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-3 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{t.user.name}</p>
-                    <p className="truncate text-xs text-muted">{t.user.email}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {t.ticketType.name} · <span className="font-mono">{t.code}</span>
-                    </p>
-                  </div>
-                  <AttendeeStatus checkedIn={Boolean(t.checkedInAt)} voided={Boolean(t.voidedAt)} />
-                </li>
-              ))}
-            </ul>
-            <table className="hidden w-full min-w-[560px] text-sm sm:table">
-              <thead className="text-left text-xs uppercase text-muted">
-                <tr>
-                  <th className="p-4">Name</th>
-                  <th className="p-4">Ticket</th>
-                  <th className="p-4">Code</th>
-                  <th className="p-4">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tickets.map((t) => (
-                  <tr key={t.id} className="border-t border-line">
-                    <td className="p-4">
-                      <p className="font-medium">{t.user.name}</p>
-                      <p className="text-xs text-muted">{t.user.email}</p>
-                    </td>
-                    <td className="p-4">{t.ticketType.name}</td>
-                    <td className="p-4 font-mono text-xs">{t.code}</td>
-                    <td className="p-4">
-                      <AttendeeStatus checkedIn={Boolean(t.checkedInAt)} voided={Boolean(t.voidedAt)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </div>
-
-      {!cancelled && !ended && <CancelEventPanel eventId={id} paidOrders={paid._count} title={event.title} />}
     </div>
   );
 }
 
-function AttendeeStatus({ checkedIn, voided }: { checkedIn: boolean; voided: boolean }) {
-  if (voided) return <span className="shrink-0 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">Refunded</span>;
-  if (checkedIn) return <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Checked in</span>;
-  return <span className="shrink-0 rounded-full bg-sand px-2.5 py-1 text-xs font-semibold text-muted">Not yet</span>;
+/** One of the event's tools: a big, tappable card with a one-line summary, opening the tool's own page. */
+function ToolCard({ href, icon, title, summary }: { href: string; icon: React.ReactNode; title: string; summary: string }) {
+  return (
+    <Link href={href} className="card group flex items-center gap-3.5 p-4 transition-colors hover:bg-brand-50/50">
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-ink">{title}</span>
+        <span className="block text-sm leading-snug text-muted">{summary}</span>
+      </span>
+      <ChevronRightIcon className="h-5 w-5 shrink-0 text-[#c9bba6] transition group-hover:translate-x-0.5 group-hover:text-brand-600" />
+    </Link>
+  );
 }

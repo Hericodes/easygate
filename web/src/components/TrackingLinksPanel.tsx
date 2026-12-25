@@ -46,12 +46,8 @@ export default function TrackingLinksPanel({ eventId, origin, initial }: { event
 
   return (
     <section className="card p-5">
-      <h2 className="font-bold">Share links</h2>
-      <p className="mt-0.5 text-sm text-muted">
-        Make one link per place you post (Instagram, a WhatsApp group, a friend promoting for you) to see which brings buyers.
-      </p>
       {links.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
+        <div className="mb-3 overflow-x-auto">
           <table className="w-full min-w-[480px] text-sm">
             <thead className="text-left text-xs text-muted">
               <tr>
@@ -86,7 +82,7 @@ export default function TrackingLinksPanel({ eventId, origin, initial }: { event
           </table>
         </div>
       )}
-      <form onSubmit={add} className="mt-3 flex gap-2">
+      <form onSubmit={add} className="flex gap-2">
         <input value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={40} placeholder="e.g. Instagram bio" aria-label="Link name" className="input" />
         <button className="btn-primary shrink-0 px-4">
           <LinkIcon className="h-4 w-4" /> Make link

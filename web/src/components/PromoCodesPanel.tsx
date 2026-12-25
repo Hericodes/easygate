@@ -83,11 +83,8 @@ export default function PromoCodesPanel({ eventId, paidTypes, initial }: { event
 
   return (
     <section className="card p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="font-bold">Promo codes</h2>
-          <p className="mt-0.5 text-sm text-muted">Give buyers a discount, e.g. EARLYBIRD for 20% off. It comes off your ticket price.</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">{codes.length ? `${codes.length} code${codes.length === 1 ? "" : "s"}` : "No codes yet."}</p>
         {!open && (
           <button type="button" onClick={() => setOpen(true)} className="btn-primary shrink-0 px-4">
             <PlusIcon className="h-4 w-4" /> New code
@@ -238,7 +235,6 @@ export default function PromoCodesPanel({ eventId, paidTypes, initial }: { event
         </form>
       )}
 
-      {codes.length === 0 && !open && <p className="mt-3 text-sm text-muted">No codes yet.</p>}
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
     </section>
   );

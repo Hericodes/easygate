@@ -23,6 +23,8 @@ export default function CancelEventPanel({ eventId, paidOrders, title }: { event
     });
     setLoading(false);
     if (!res.ok) return setError((await res.json()).error ?? "Couldn't cancel the event");
+    // Back to the event, which shows the cancellation and its refunds.
+    router.push(`/organizer/events/${eventId}`);
     router.refresh();
   }
 
