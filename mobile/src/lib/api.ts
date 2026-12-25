@@ -5,6 +5,7 @@ import type {
   AuthUser,
   CheckinResult,
   CreateOrderResponse,
+  OrderQuote,
   EventDetail,
   EventsPage,
   GuestList,
@@ -123,8 +124,10 @@ export const api = {
   saved: () => request<SavedResponse>("/api/saved"),
 
   // Buying and tickets
-  createOrder: (ticketTypeId: string, quantity: number) =>
-    request<CreateOrderResponse>("/api/orders", { method: "POST", body: { ticketTypeId, quantity } }),
+  createOrder: (ticketTypeId: string, quantity: number, promoCode?: string) =>
+    request<CreateOrderResponse>("/api/orders", { method: "POST", body: { ticketTypeId, quantity, ...(promoCode ? { promoCode } : {}) } }),
+  quoteOrder: (ticketTypeId: string, quantity: number, promoCode: string) =>
+    request<OrderQuote>("/api/orders/quote", { method: "POST", body: { ticketTypeId, quantity, promoCode } }),
   order: (reference: string) => request<OrderStatusResponse>(`/api/orders/${encodeURIComponent(reference)}`),
   orders: () => request<OrderHistory>("/api/orders"),
   tickets: () => request<{ tickets: Ticket[] }>("/api/tickets"),

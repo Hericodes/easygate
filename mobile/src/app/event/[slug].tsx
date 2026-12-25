@@ -2,16 +2,16 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { QuantityPicker } from "../../components/QuantityPicker";
-import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title } from "../../components/ui";
+import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title, styles as uiStyles } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
 import { absoluteUrl, API_URL, MAX_PER_ORDER } from "../../lib/config";
 import { eventDate, hasEnded, naira, plural, ticketsLeft } from "../../lib/format";
 import { buyerPrice, ticketFee } from "../../lib/pricing";
-import type { TicketType } from "../../lib/types";
+import type { OrderQuote, TicketType } from "../../lib/types";
 import { categoryMeta, colors, fonts, radius, space } from "../../theme";
 
 export default function EventScreen() {
@@ -29,6 +29,42 @@ export default function EventScreen() {
   const [buying, setBuying] = useState(false);
   const [buyError, setBuyError] = useState<string | null>(null);
   const [toggling, setToggling] = useState<"save" | "follow" | null>(null);
+  // An organizer's promo code: checked with the server, which then gives the price.
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [promoTry, setPromoTry] = useState(0); // bumps on Apply, so the same code can be checked again
+  const [quote, setQuote] = useState<OrderQuote | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+
+  const ticket = event?.ticketTypes.find((t) => t.id === selected) ?? null;
+  const maxQty = event && ticket ? Math.max(1, Math.min(MAX_PER_ORDER, event.maxPerUser, ticketsLeft(ticket))) : 1;
+  const qty = Math.min(quantity, maxQty);
+  const paidTicket = Boolean(ticket && ticket.priceKobo > 0);
+
+  // Check the code again whenever the ticket type or quantity changes.
+  useEffect(() => {
+    if (!promoCode || !ticket || !paidTicket) {
+      setQuote(null);
+      return;
+    }
+    let stale = false;
+    setPromoBusy(true);
+    setPromoError(null);
+    api
+      .quoteOrder(ticket.id, qty, promoCode)
+      .then((q) => !stale && setQuote(q))
+      .catch((err) => {
+        if (stale) return;
+        setQuote(null);
+        setPromoError(errorMessage(err));
+      })
+      .finally(() => !stale && setPromoBusy(false));
+    return () => {
+      stale = true;
+    };
+  }, [promoCode, promoTry, ticket, qty, paidTicket]);
 
   useEffect(() => {
     if (!event) return;
@@ -57,9 +93,21 @@ export default function EventScreen() {
   const cancelled = Boolean(event.cancelledAt);
   const ended = hasEnded(event);
   const canBuy = !cancelled && !ended;
-  const ticket = event.ticketTypes.find((t) => t.id === selected) ?? null;
-  const maxQty = ticket ? Math.max(1, Math.min(MAX_PER_ORDER, event.maxPerUser, ticketsLeft(ticket))) : 1;
-  const qty = Math.min(quantity, maxQty);
+  const total = ticket ? (quote?.amountKobo ?? buyerPrice(ticket.priceKobo) * qty) : 0;
+
+  const applyPromo = () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return setPromoError("Enter a promo code");
+    setPromoCode(code);
+    setPromoTry((n) => n + 1);
+  };
+
+  const removePromo = () => {
+    setPromoCode("");
+    setPromoInput("");
+    setQuote(null);
+    setPromoError(null);
+  };
 
   const toggleSave = async () => {
     setToggling("save");
@@ -90,7 +138,7 @@ export default function EventScreen() {
     setBuying(true);
     setBuyError(null);
     try {
-      const { redirectUrl, reference } = await api.createOrder(ticket.id, qty);
+      const { redirectUrl, reference } = await api.createOrder(ticket.id, qty, quote?.code);
       if (ticket.priceKobo === 0) {
         Alert.alert("You're in", `Your ${plural(qty, "ticket")} for ${event.title} ${qty === 1 ? "is" : "are"} in My tickets.`);
         router.navigate("/tickets");
@@ -108,120 +156,161 @@ export default function EventScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["bottom"]}>
-      <Stack.Screen
-        options={{
-          title: "",
-          headerRight: () =>
-            savedKnown ? (
-              <Pressable
-                onPress={toggleSave}
-                disabled={toggling === "save"}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={saved ? "Remove from saved" : "Save event"}
-              >
-                <Ionicons name={saved ? "heart" : "heart-outline"} size={26} color={saved ? colors.hot : colors.ink} />
-              </Pressable>
-            ) : null,
-        }}
-      />
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: space.xl }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
-      >
-        {flyer ? (
-          <Image source={{ uri: flyer }} style={styles.flyer} contentFit="contain" transition={150} accessibilityLabel={`${event.title} flyer`} />
-        ) : (
-          <View style={[styles.cover, { backgroundColor: cat.color }]}>
-            <Title size={30} style={{ color: colors.paper, textAlign: "center" }}>
-              {event.title}
-            </Title>
-          </View>
-        )}
-
-        <View style={styles.body}>
-          {cancelled ? (
-            <Notice tone="danger">
-              <Text style={{ fontFamily: fonts.semibold, color: colors.danger }}>This event was cancelled</Text>
-              <Text style={{ color: colors.danger, marginTop: 4 }}>
-                {event.cancelReason ? `${event.cancelReason} ` : ""}If you paid, your money is being refunded.
-              </Text>
-            </Notice>
-          ) : ended ? (
-            <Notice>This event has ended.</Notice>
-          ) : null}
-
-          <View style={{ gap: space.sm }}>
-            <Badge label={cat.label} />
-            <Title size={28}>{event.title}</Title>
-          </View>
-
-          <View style={{ gap: space.sm }}>
-            <InfoRow icon="calendar-outline" text={`${eventDate(event.startsAt)}${event.endsAt ? ` – ${eventDate(event.endsAt)}` : ""}`} />
-            <InfoRow icon="location-outline" text={event.venue} />
-          </View>
-
-          <Card style={styles.organizer}>
-            <View style={{ flex: 1 }}>
-              <Muted style={{ fontSize: 12 }}>Organized by</Muted>
-              <Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>{event.organizer.name}</Text>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
+        <Stack.Screen
+          options={{
+            title: "",
+            headerRight: () =>
+              savedKnown ? (
+                <Pressable
+                  onPress={toggleSave}
+                  disabled={toggling === "save"}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={saved ? "Remove from saved" : "Save event"}
+                >
+                  <Ionicons name={saved ? "heart" : "heart-outline"} size={26} color={saved ? colors.hot : colors.ink} />
+                </Pressable>
+              ) : null,
+          }}
+        />
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: space.xl }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
+        >
+          {flyer ? (
+            <Image source={{ uri: flyer }} style={styles.flyer} contentFit="contain" transition={150} accessibilityLabel={`${event.title} flyer`} />
+          ) : (
+            <View style={[styles.cover, { backgroundColor: cat.color }]}>
+              <Title size={30} style={{ color: colors.paper, textAlign: "center" }}>
+                {event.title}
+              </Title>
             </View>
-            {savedKnown ? (
-              <Button
-                title={following ? "Following" : "Follow"}
-                variant={following ? "secondary" : "primary"}
-                onPress={toggleFollow}
-                loading={toggling === "follow"}
-                style={{ minHeight: 40, paddingHorizontal: 14 }}
-                accessibilityLabel={following ? `Unfollow ${event.organizer.name}` : `Follow ${event.organizer.name}`}
-              />
+          )}
+
+          <View style={styles.body}>
+            {cancelled ? (
+              <Notice tone="danger">
+                <Text style={{ fontFamily: fonts.semibold, color: colors.danger }}>This event was cancelled</Text>
+                <Text style={{ color: colors.danger, marginTop: 4 }}>
+                  {event.cancelReason ? `${event.cancelReason} ` : ""}If you paid, your money is being refunded.
+                </Text>
+              </Notice>
+            ) : ended ? (
+              <Notice>This event has ended.</Notice>
             ) : null}
-          </Card>
-          {savedKnown && !following ? (
-            <Muted style={{ fontSize: 13, marginTop: -space.sm }}>Follow to get an email when they publish a new event.</Muted>
-          ) : null}
 
-          {event.description ? (
-            <View>
-              <SectionTitle>About</SectionTitle>
-              <Text style={{ lineHeight: 22 }}>{event.description}</Text>
-            </View>
-          ) : null}
-
-          {canBuy ? (
             <View style={{ gap: space.sm }}>
-              <SectionTitle>Tickets</SectionTitle>
-              {event.ticketTypes.length === 0 ? <Muted>Tickets aren't on sale yet.</Muted> : null}
-              {event.ticketTypes.map((t) => (
-                <TicketOption key={t.id} ticket={t} selected={t.id === selected} onSelect={() => setSelected(t.id)} />
-              ))}
-              {event.maxPerUser < MAX_PER_ORDER ? (
-                <Muted style={{ fontSize: 13 }}>Limit {event.maxPerUser} per person for this event.</Muted>
-              ) : null}
+              <Badge label={cat.label} />
+              <Title size={28}>{event.title}</Title>
             </View>
-          ) : null}
-        </View>
-      </ScrollView>
 
-      {canBuy && ticket && ticketsLeft(ticket) > 0 ? (
-        <View style={styles.buyBar}>
-          {buyError ? <Notice tone="danger">{buyError}</Notice> : null}
-          <View style={styles.buyRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: fonts.bold, fontSize: 18 }}>{ticket.priceKobo === 0 ? "Free" : naira(buyerPrice(ticket.priceKobo) * qty)}</Text>
-              <Muted style={{ fontSize: 13 }}>
-                {plural(qty, ticket.name + " ticket")}
-                {ticket.priceKobo > 0 ? ` · incl. ${naira(ticketFee(ticket.priceKobo) * qty)} service fee` : ""}
-              </Muted>
+            <View style={{ gap: space.sm }}>
+              <InfoRow icon="calendar-outline" text={`${eventDate(event.startsAt)}${event.endsAt ? ` – ${eventDate(event.endsAt)}` : ""}`} />
+              <InfoRow icon="location-outline" text={event.venue} />
             </View>
-            <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
+
+            <Card style={styles.organizer}>
+              <View style={{ flex: 1 }}>
+                <Muted style={{ fontSize: 12 }}>Organized by</Muted>
+                <Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>{event.organizer.name}</Text>
+              </View>
+              {savedKnown ? (
+                <Button
+                  title={following ? "Following" : "Follow"}
+                  variant={following ? "secondary" : "primary"}
+                  onPress={toggleFollow}
+                  loading={toggling === "follow"}
+                  style={{ minHeight: 40, paddingHorizontal: 14 }}
+                  accessibilityLabel={following ? `Unfollow ${event.organizer.name}` : `Follow ${event.organizer.name}`}
+                />
+              ) : null}
+            </Card>
+            {savedKnown && !following ? (
+              <Muted style={{ fontSize: 13, marginTop: -space.sm }}>Follow to get an email when they publish a new event.</Muted>
+            ) : null}
+
+            {event.description ? (
+              <View>
+                <SectionTitle>About</SectionTitle>
+                <Text style={{ lineHeight: 22 }}>{event.description}</Text>
+              </View>
+            ) : null}
+
+            {canBuy ? (
+              <View style={{ gap: space.sm }}>
+                <SectionTitle>Tickets</SectionTitle>
+                {event.ticketTypes.length === 0 ? <Muted>Tickets aren't on sale yet.</Muted> : null}
+                {event.ticketTypes.map((t) => (
+                  <TicketOption key={t.id} ticket={t} selected={t.id === selected} onSelect={() => setSelected(t.id)} />
+                ))}
+                {event.maxPerUser < MAX_PER_ORDER ? (
+                  <Muted style={{ fontSize: 13 }}>Limit {event.maxPerUser} per person for this event.</Muted>
+                ) : null}
+              </View>
+            ) : null}
           </View>
-          <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} />
-          {ticket.priceKobo > 0 ? (
-            <Muted style={{ fontSize: 12, textAlign: "center" }}>We hold your seats for 15 minutes while you pay.</Muted>
-          ) : null}
-        </View>
-      ) : null}
+        </ScrollView>
+
+        {canBuy && ticket && ticketsLeft(ticket) > 0 ? (
+          <View style={styles.buyBar}>
+            {buyError ? <Notice tone="danger">{buyError}</Notice> : null}
+            <View style={styles.buyRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: fonts.bold, fontSize: 18 }}>{ticket.priceKobo === 0 ? "Free" : naira(total)}</Text>
+                <Muted style={{ fontSize: 13 }}>
+                  {plural(qty, ticket.name + " ticket")}
+                  {quote && quote.discountKobo > 0 ? ` · ${naira(quote.discountKobo)} off` : ""}
+                  {ticket.priceKobo > 0 ? ` · incl. ${naira(quote?.feeKobo ?? ticketFee(ticket.priceKobo) * qty)} service fee` : ""}
+                </Muted>
+              </View>
+              <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
+            </View>
+            {paidTicket ? (
+              quote ? (
+                <View style={styles.promoApplied}>
+                  <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
+                  <Text style={{ flex: 1, color: colors.accent, fontFamily: fonts.semibold }}>
+                    {quote.code} applied ({quote.label})
+                  </Text>
+                  <Pressable onPress={removePromo} hitSlop={10} accessibilityRole="button">
+                    <Text style={{ color: colors.accent, textDecorationLine: "underline", fontSize: 13 }}>Remove</Text>
+                  </Pressable>
+                </View>
+              ) : promoOpen ? (
+                <View style={{ gap: 6 }}>
+                  <View style={styles.buyRow}>
+                    <TextInput
+                      value={promoInput}
+                      onChangeText={(t) => setPromoInput(t.toUpperCase().replace(/[^A-Z0-9-]/g, ""))}
+                      placeholder="Promo code"
+                      placeholderTextColor="#a39a8c"
+                      accessibilityLabel="Promo code"
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      autoFocus
+                      maxLength={20}
+                      returnKeyType="done"
+                      onSubmitEditing={applyPromo}
+                      style={[uiStyles.input, { flex: 1, minHeight: 44 }]}
+                    />
+                    <Button title="Apply" variant="secondary" onPress={applyPromo} loading={promoBusy} style={{ minHeight: 44 }} />
+                  </View>
+                  {promoError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{promoError}</Text> : null}
+                </View>
+              ) : (
+                <Pressable onPress={() => setPromoOpen(true)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
+                  <Text style={{ color: colors.brandDark, fontFamily: fonts.semibold, textDecorationLine: "underline" }}>Have a promo code?</Text>
+                </Pressable>
+              )
+            ) : null}
+            <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} disabled={promoBusy} />
+            {ticket.priceKobo > 0 ? (
+              <Muted style={{ fontSize: 12, textAlign: "center" }}>We hold your seats for 15 minutes while you pay.</Muted>
+            ) : null}
+          </View>
+        ) : null}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -289,4 +378,13 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   buyRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  promoApplied: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    backgroundColor: colors.accentSoft,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+  },
 });

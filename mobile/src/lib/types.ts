@@ -55,6 +55,9 @@ export type OrderStatus = "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REFUND_PE
 /** POST /api/orders */
 export type CreateOrderResponse = { redirectUrl: string; reference: string };
 
+/** POST /api/orders/quote: the price with an organizer's promo code (the order checks the code again). */
+export type OrderQuote = { code: string; label: string; subtotalKobo: number; discountKobo: number; feeKobo: number; amountKobo: number };
+
 /** GET /api/orders/:reference */
 export type OrderStatusResponse = {
   order: {
