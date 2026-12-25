@@ -11,6 +11,7 @@ import { sendOrderReceipt } from "@/lib/notify";
 import { later } from "@/lib/later";
 import { REF_COOKIE, readRefCookie } from "@/lib/tracking";
 import { enforce } from "@/lib/rate-limit";
+import { money } from "@/lib/format";
 
 /** The signed-in user's order history (used by the mobile app). */
 export async function GET() {
@@ -24,6 +25,8 @@ const schema = z.object({
   quantity: z.coerce.number().int().min(1).max(10, "Max 10 tickets per order"),
   /** Tracking link code (the mobile app sends it; the website reads the cookie). */
   ref: z.string().trim().max(40).optional(),
+  /** The organizer's promo code, if the buyer has one. */
+  promoCode: z.string().trim().max(30).optional(),
 });
 
 /**
@@ -38,12 +41,14 @@ export async function POST(req: Request) {
     if (!user) return jsonError("Log in to get tickets", 401);
     await enforce(`order:${user.id}`, 20, 600, "Too many orders in a short time. Wait a few minutes and try again.");
 
-    const { ticketTypeId, quantity, ref } = schema.parse(await req.json());
-    const { order, event, ticketType } = await createOrder({
+    const { ticketTypeId, quantity, ref, promoCode } = schema.parse(await req.json());
+    if (promoCode) await enforce(`promo:${user.id}`, 30, 600, "Too many promo code tries. Wait a few minutes and try again.");
+    const { order, event, ticketType, promo } = await createOrder({
       user,
       ticketTypeId,
       quantity,
       ref,
+      promoCode,
       refsByEvent: readRefCookie((await cookies()).get(REF_COOKIE)?.value),
     });
 
@@ -58,7 +63,10 @@ export async function POST(req: Request) {
           reference: order.reference,
           amountKobo: order.amountKobo,
           description: event.title,
-          details: [{ label: "Ticket", value: `${quantity} × ${ticketType.name}` }],
+          details: [
+            { label: "Ticket", value: `${quantity} × ${ticketType.name}` },
+            ...(promo && order.discountKobo > 0 ? [{ label: "Promo code", value: `${promo.code}: ${money(order.discountKobo)} off` }] : []),
+          ],
           customer: { name: user.name, email: user.email },
           returnUrl: `${siteUrl()}/api/payments/verify`,
           metadata: { orderId: order.id, event: event.title, ticket: ticketType.name, quantity },

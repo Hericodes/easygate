@@ -60,8 +60,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ promo?: string }>;
+}) {
   const { slug } = await params;
+  // A shared link with a promo code (?promo=EARLYBIRD) carries it into checkout.
+  const promo = ((await searchParams).promo ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
   const [event, user] = await Promise.all([getEvent(slug), getCurrentUser()]);
   if (!event || !event.published) notFound();
   // Events waiting for review (or rejected) are only visible to their organizer and admins.
@@ -189,7 +197,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
                 <p className="mt-1">This event was cancelled, so tickets are no longer on sale.</p>
               </div>
             ) : approved ? (
-              <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} maxPerUser={event.maxPerUser} />
+              <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} maxPerUser={event.maxPerUser} promo={promo} />
             ) : (
               <div className="card p-5 text-sm text-muted">
                 <h2 className="text-xl font-medium text-ink">Tickets</h2>

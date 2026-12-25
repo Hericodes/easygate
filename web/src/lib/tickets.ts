@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { needsEmailVerification, type SessionUser } from "./auth";
-import { buyerPrice, ticketFee } from "./pricing";
+import { priceOrder, usablePromo } from "./promo";
 import { eventEndMs } from "./format";
 import { AvenzRejectedError, avenzEnabled, getAvenzPayment, refundAvenzPayment } from "./avenz";
 
@@ -93,6 +93,8 @@ export async function createOrder(input: {
   ref?: string | null;
   /** Tracking link codes remembered per event from links the buyer opened (website cookie). */
   refsByEvent?: Record<string, string>;
+  /** An organizer's promo code (see promo.ts). */
+  promoCode?: string | null;
 }) {
   const { user, ticketTypeId, quantity } = input;
   const tt = await prisma.ticketType.findUnique({
@@ -111,9 +113,7 @@ export async function createOrder(input: {
 
   await expireStaleHolds(tt.id);
 
-  // The buyer pays the ticket price plus the service fee; the fee is Look4Event's, the price is the organizer's.
-  const amountKobo = buyerPrice(tt.priceKobo) * quantity;
-  const feeKobo = ticketFee(tt.priceKobo) * quantity;
+  const promoCode = input.promoCode?.trim() || null;
 
   // Credit the tracking link the buyer came through, if it belongs to this event.
   const refCode = input.ref || input.refsByEvent?.[event.id];
@@ -140,6 +140,11 @@ export async function createOrder(input: {
       );
     }
 
+    // The buyer pays the ticket price (less any promo discount) plus the service fee on that price; the fee is
+    // Look4Event's, the rest is the organizer's.
+    const promo = promoCode ? await usablePromo({ eventId: event.id, ticketType: tt, quantity, code: promoCode }, tx) : null;
+    const { amountKobo, feeKobo, discountKobo } = promo?.price ?? priceOrder(tt.priceKobo, quantity);
+
     if (!(await takeSeats(tx, tt.id, quantity, free ? "sold" : "held"))) {
       throw new UserError(seatsLeft(tt) <= 0 ? "Sold out" : "Not enough tickets left");
     }
@@ -150,6 +155,8 @@ export async function createOrder(input: {
         quantity,
         amountKobo,
         feeKobo,
+        discountKobo,
+        promoCodeId: promo?.promo.id ?? null,
         source,
         userId: user.id,
         eventId: event.id,
@@ -160,7 +167,7 @@ export async function createOrder(input: {
       },
     });
     if (free) await issueTickets(tx, order);
-    return { order, ticketType: tt, event };
+    return { order, ticketType: tt, event, promo: promo?.promo ?? null };
   });
 }
 

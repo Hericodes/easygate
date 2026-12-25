@@ -16,6 +16,8 @@ import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
 import { publishesWithoutReview } from "@/lib/auth";
 import { buyerPrice } from "@/lib/pricing";
 import TrackingLinksPanel from "@/components/TrackingLinksPanel";
+import PromoCodesPanel from "@/components/PromoCodesPanel";
+import { promoCodesWithUsage } from "@/lib/promo";
 import { BanknoteIcon, CheckIcon, ChevronLeftIcon, PencilIcon, ScanIcon, TicketIcon, TrendingUpIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,7 @@ export default async function ManageEventPage({
   // A verified organizer's event goes live once the free-event fee is paid; others go to review.
   const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
   const liveAfterFee = publishesWithoutReview(owner);
-  const [tickets, paid, refunds, days, staff, links, linkSales] = await Promise.all([
+  const [tickets, paid, refunds, days, staff, links, linkSales, promoCodes] = await Promise.all([
     prisma.ticket.findMany({
       where: { eventId: id },
       include: { user: { select: { name: true, email: true } }, ticketType: { select: { name: true } } },
@@ -50,6 +52,7 @@ export default async function ManageEventPage({
       _sum: { quantity: true, amountKobo: true, feeKobo: true },
       _count: true,
     }),
+    promoCodesWithUsage(id),
   ]);
   const valid = tickets.filter((t) => !t.voidedAt);
   const checkedIn = valid.filter((t) => t.checkedInAt).length;
@@ -182,6 +185,14 @@ export default async function ManageEventPage({
         />
         <StaffPanel eventId={id} initial={staff} />
       </div>
+
+      {!cancelled && !ended && (
+        <PromoCodesPanel
+          eventId={id}
+          paidTypes={event.ticketTypes.filter((t) => t.priceKobo > 0).map((t) => ({ id: t.id, name: t.name }))}
+          initial={promoCodes}
+        />
+      )}
 
       <div className="card overflow-hidden">
         <h2 className="border-b border-line p-4 font-bold">Ticket types</h2>

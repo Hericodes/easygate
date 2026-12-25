@@ -11,11 +11,14 @@ export default function TicketOptions({
   ticketTypes,
   loggedIn,
   maxPerUser,
+  promo,
 }: {
   slug: string;
   ticketTypes: Option[];
   loggedIn: boolean;
   maxPerUser?: number;
+  /** A promo code from the event link, passed on to checkout for paid tickets. */
+  promo?: string;
 }) {
   return (
     <div className="card overflow-hidden">
@@ -30,7 +33,7 @@ export default function TicketOptions({
         {ticketTypes.map((t) => {
           const left = ticketsLeft(t);
           const soldOut = left === 0;
-          const checkout = `/events/${slug}/checkout?type=${t.id}`;
+          const checkout = `/events/${slug}/checkout?type=${t.id}${promo && t.priceKobo > 0 ? `&promo=${encodeURIComponent(promo)}` : ""}`;
           const href = loggedIn ? checkout : `/login?next=${encodeURIComponent(checkout)}`;
           return (
             <li key={t.id}>

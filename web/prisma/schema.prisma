@@ -11,26 +11,26 @@ datasource db {
 }
 
 model User {
-  id              String    @id @default(cuid())
-  name            String
-  email           String    @unique
-  emailVerifiedAt DateTime? // set when they click the link we email them (Google accounts are verified)
-  passwordHash    String? // null for accounts created with Google sign-in
-  googleId        String?   @unique
-  role            String    @default("STUDENT") // STUDENT | ORGANIZER | ADMIN | SUPER_ADMIN
+  id                      String    @id @default(cuid())
+  name                    String
+  email                   String    @unique
+  emailVerifiedAt         DateTime? // set when they click the link we email them (Google accounts are verified)
+  passwordHash            String? // null for accounts created with Google sign-in
+  googleId                String?   @unique
+  role                    String    @default("STUDENT") // STUDENT | ORGANIZER | ADMIN | SUPER_ADMIN
   // Set when an admin has checked who this organizer is (always before their first payout). Their events go
   // live without review and show a "Verified organizer" badge. Anyone can host; unverified organizers' events
   // wait for an admin.
-  organizerVerifiedAt DateTime?
+  organizerVerifiedAt     DateTime?
   // When an unverified organizer pressed "Get verified" (cleared once an admin decides).
   verificationRequestedAt DateTime?
-  campus          String? // campus code from lib/campus.ts
-  phone           String?
-  avatarUrl       String? // profile photo, e.g. /api/images/<id>
-  bio             String? // shown on an organizer's public page
+  campus                  String? // campus code from lib/campus.ts
+  phone                   String?
+  avatarUrl               String? // profile photo, e.g. /api/images/<id>
+  bio                     String? // shown on an organizer's public page
   // Raised to sign the account out everywhere (password reset or change). Login tokens carry it.
-  sessionVersion  Int       @default(0)
-  createdAt       DateTime  @default(now())
+  sessionVersion          Int       @default(0)
+  createdAt               DateTime  @default(now())
 
   events           Event[]                @relation("OrganizerEvents")
   orders           Order[]
@@ -155,6 +155,7 @@ model Event {
   staff         EventStaff[]
   savedBy       SavedEvent[]
   trackingLinks TrackingLink[]
+  promoCodes    PromoCode[]
 
   @@index([startsAt])
   @@index([campus])
@@ -179,29 +180,33 @@ model TicketType {
 }
 
 model Order {
-  id                String    @id @default(cuid())
-  reference         String    @unique // Paystack transaction reference
-  quantity          Int
-  amountKobo        Int // what the buyer pays
-  feeKobo           Int       @default(0) // Look4Event's share; the organizer earns amountKobo - feeKobo
+  id                  String     @id @default(cuid())
+  reference           String     @unique // Paystack transaction reference
+  quantity            Int
+  amountKobo          Int // what the buyer pays
+  feeKobo             Int        @default(0) // Look4Event's share; the organizer earns amountKobo - feeKobo
   // PENDING (paying, seats held) | PAID | FAILED | EXPIRED (hold ran out) | REFUND_PENDING | REFUNDED
-  status            String    @default("PENDING")
-  expiresAt         DateTime? // when a PENDING order's seat hold ends
-  createdAt         DateTime  @default(now())
-  paidAt            DateTime?
+  status              String     @default("PENDING")
+  expiresAt           DateTime? // when a PENDING order's seat hold ends
+  createdAt           DateTime   @default(now())
+  paidAt              DateTime?
   // Paystack subaccount the money was split to (the organizer was paid directly), if any.
-  subaccountCode    String?
+  subaccountCode      String?
   // Tracking link the buyer arrived through, for organizer analytics.
-  source            String?
-  refundReason      String?
-  refundRequestedAt DateTime? // when the refund was sent to Paystack (not the buyer's request: see refundAsk*)
-  refundedAt        DateTime?
+  source              String?
+  // Promo code used, and what it took off the ticket prices in total (the fee is then on the lower price).
+  promoCodeId         String?
+  promoCode           PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  discountKobo        Int        @default(0)
+  refundReason        String?
+  refundRequestedAt   DateTime? // when the refund was sent to Paystack (not the buyer's request: see refundAsk*)
+  refundedAt          DateTime?
   // The buyer asking for a refund after the event changed. PENDING (waiting for an admin) | DECLINED.
   // Cleared to APPROVED when an admin refunds it.
-  refundAskStatus   String?
-  refundAskReason   String?
-  refundAskedAt     DateTime?
-  refundAskNote     String? // the admin's reason, if declined
+  refundAskStatus     String?
+  refundAskReason     String?
+  refundAskedAt       DateTime?
+  refundAskNote       String? // the admin's reason, if declined
   refundAskAnsweredAt DateTime?
 
   userId       String
@@ -217,6 +222,7 @@ model Order {
   @@index([userId])
   @@index([status, expiresAt])
   @@index([refundAskStatus])
+  @@index([promoCodeId, status])
 }
 
 model Ticket {
@@ -297,6 +303,26 @@ model Follow {
 }
 
 // Share links an organizer makes per channel (Instagram bio, WhatsApp group…) to see which brings buyers.
+/// A discount an organizer gives on their event's paid tickets: percent off (1-90) or naira off (never more than
+/// 90% of a ticket). Optional limits: total uses (counted in tickets), an end time, and which ticket types.
+model PromoCode {
+  id            String    @id @default(cuid())
+  code          String // upper case, e.g. EARLYBIRD
+  percentOff    Int? // exactly one of percentOff / amountOffKobo is set
+  amountOffKobo Int?
+  maxUses       Int? // tickets; null = no limit
+  endsAt        DateTime?
+  ticketTypeIds String[]  @default([]) // empty = every paid ticket type
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+
+  eventId String
+  event   Event   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  orders  Order[]
+
+  @@unique([eventId, code])
+}
+
 model TrackingLink {
   id        String   @id @default(cuid())
   code      String   @unique

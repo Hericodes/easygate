@@ -16,12 +16,17 @@ export default async function CheckoutPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ type?: string; qty?: string }>;
+  searchParams: Promise<{ type?: string; qty?: string; promo?: string }>;
 }) {
   const { slug } = await params;
-  const { type, qty } = await searchParams;
+  const { type, qty, promo } = await searchParams;
   const user = await getCurrentUser();
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/events/${slug}/checkout${type ? `?type=${type}` : ""}`)}`);
+  // A promo code in the link (?promo=EARLYBIRD) is filled in and checked straight away.
+  const promoCode = (promo ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  if (!user) {
+    const back = new URLSearchParams({ ...(type ? { type } : {}), ...(promoCode ? { promo: promoCode } : {}) }).toString();
+    redirect(`/login?next=${encodeURIComponent(`/events/${slug}/checkout${back ? `?${back}` : ""}`)}`);
+  }
 
   const event = await prisma.event.findUnique({
     where: { slug },
@@ -103,6 +108,7 @@ export default async function CheckoutPage({
             initialQty={Math.min(Math.max(1, Number(qty) || 1), Math.min(10, selected.left, allowance))}
             email={user.email}
             allowance={allowance}
+            initialPromo={promoCode}
           />
         </>
       )}
