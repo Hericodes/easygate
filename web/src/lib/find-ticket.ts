@@ -74,13 +74,26 @@ export function findForAccount(eventId: string, user: { id: string; email: strin
 const hashCode = (lookupId: string, code: string) => createHash("sha256").update(`${lookupId}:${code}`).digest("hex");
 
 /**
- * Emails a 6-digit code if this email has tickets or a registration for the event; does nothing otherwise.
- * The caller always answers the same way, so this never reveals who's going.
+ * Always sends one email: a 6-digit code if this email has tickets or a registration for the event, or a
+ * "we couldn't find a ticket with this email" note if not. The screen looks the same either way, so only the
+ * owner of the inbox learns the answer. Returns false if the email couldn't be sent.
  */
-export async function sendLookupCode(event: { id: string; title: string }, rawEmail: string) {
+export async function sendLookupCode(event: { id: string; title: string; slug?: string }, rawEmail: string) {
   const email = normalizeEmail(rawEmail);
   const found = await holdings(event.id, { email }, false);
-  if (!found.tickets.length && !found.guestPath) return false;
+  const footer = "Someone (hopefully you) asked to find their ticket on Look4Event. Didn't ask? You can ignore this email.";
+  if (!found.tickets.length && !found.guestPath) {
+    const { html, text } = layout({
+      heading: "We couldn't find a ticket",
+      paragraphs: [
+        `You asked to find your ticket for ${event.title}, but there's no ticket or registration for this event with ${email}.`,
+        "If you got it with another email address, try that one on the event page. If you have a Look4Event account, log in and open My Tickets.",
+      ],
+      ...(event.slug ? { button: { label: "Back to the event", href: `/events/${event.slug}#find-my-ticket` } } : {}),
+      footer,
+    });
+    return sendEmail({ to: email, subject: `No ticket found: ${event.title}`, html, text });
+  }
   // A new code replaces any earlier one.
   await prisma.ticketLookup.updateMany({ where: { eventId: event.id, email, usedAt: null }, data: { usedAt: new Date() } });
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -95,10 +108,9 @@ export async function sendLookupCode(event: { id: string; title: string }, rawEm
       `Type this code on the page for ${event.title} to see your ${found.tickets.length ? "tickets" : "guest page"}.`,
       `It works once, for the next ${LOOKUP_MINUTES} minutes. Don't share it with anyone.`,
     ],
-    footer: "Someone (hopefully you) asked to find their ticket on Look4Event. Didn't ask? You can ignore this email.",
+    footer,
   });
-  await sendEmail({ to: email, subject: `${code} is your Look4Event code`, html, text });
-  return true;
+  return sendEmail({ to: email, subject: `${code} is your Look4Event code`, html, text });
 }
 
 const WRONG = "That code isn't right, or it has expired. Check the latest email from us, or ask for a new code.";

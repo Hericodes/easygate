@@ -73,13 +73,23 @@ describe("find my ticket", () => {
     expect((await call(event.slug, { action: "verify", email: buyer.email, code })).status).toBe(400);
   });
 
-  it("answers the same for an email with no tickets, and sends nothing", async () => {
+  it("answers the same for an email with no tickets, and emails it a 'no ticket found' note without a code", async () => {
     const { event } = await holder();
-    const res = await call(event.slug, { action: "send", email: `nobody-${rid()}@x.test` });
+    const nobody = `nobody-${rid()}@x.test`;
+    const res = await call(event.slug, { action: "send", email: nobody });
     expect(await res.json()).toEqual({ sent: true });
-    await new Promise((r) => setTimeout(r, 100));
-    expect(emails).toHaveLength(0);
-    expect((await call(event.slug, { action: "verify", email: "nobody@x.test", code: "123456" })).status).toBe(400);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ to: [nobody], subject: `No ticket found: ${event.title}` });
+    expect(emails[0].text).not.toMatch(/\b\d{6}\b/);
+    expect((await call(event.slug, { action: "verify", email: nobody, code: "123456" })).status).toBe(400);
+  });
+
+  it("says so on screen when the email can't be sent", async () => {
+    const { event, buyer } = await holder();
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ message: "Daily limit reached" }, { status: 429 }));
+    const res = await call(event.slug, { action: "send", email: buyer.email });
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/couldn't send the email/);
   });
 
   it("stops a code working after 5 wrong tries, even if the right one comes next", async () => {

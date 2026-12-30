@@ -131,8 +131,8 @@ export default function FindMyTicket({
           <p className="flex items-start gap-2 rounded-xl bg-page px-3 py-2.5 text-sm text-muted ring-1 ring-line">
             <MailIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" />
             <span>
-              If <span className="font-semibold text-ink">{email}</span> has a {thing} for this event, we&apos;ve emailed it a 6-digit code.
-              It can take a minute; check spam too.
+              We&apos;ve emailed <span className="font-semibold text-ink">{email}</span>. If it has a {thing} for this event, the email has
+              a 6-digit code; if not, it tells you so. It can take a minute; check spam too.
             </span>
           </p>
           <label className="label" htmlFor="find-code">Code</label>

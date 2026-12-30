@@ -3,7 +3,6 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handleError, UserError } from "@/lib/api";
 import { clientIp, enforce } from "@/lib/rate-limit";
-import { later } from "@/lib/later";
 import { normalizeEmail } from "@/lib/guests";
 import { sendLookupCode, verifyLookupCode } from "@/lib/find-ticket";
 
@@ -18,7 +17,8 @@ const body = z.discriminatedUnion("action", [
 
 /**
  * "Find my ticket" on an event page (public and code-only events).
- * `send`: emails a one-time code if this email has anything for the event. The answer is the same either way.
+ * `send`: emails a one-time code if this email has anything for the event, or a "no ticket found" note if not.
+ *   The answer on screen is the same either way.
  * `verify`: with the right code, returns the tickets (with QR codes) or the guest page link.
  */
 export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -38,8 +38,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (input.action === "send") {
       await enforce(`find-ticket-send:${ip}`, 10, 3600, "Too many requests. Try again in a while.");
       await enforce(`find-ticket-send:${event.id}:${email}`, 3, 15 * 60, "We've sent a few codes already. Check your email, or try again in 15 minutes.");
-      // In the background, so how long this takes doesn't hint at whether the email has tickets.
-      later(() => sendLookupCode(event, email));
+      // One email either way (a code, or "no ticket found"), so the answer here never hints at who's going.
+      if (!(await sendLookupCode({ ...event, slug }, email))) {
+        throw new UserError("We couldn't send the email just now. Try again in a minute.", 502);
+      }
       return NextResponse.json({ sent: true });
     }
 
