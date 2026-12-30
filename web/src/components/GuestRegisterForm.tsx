@@ -113,6 +113,10 @@ export default function GuestRegisterForm({
           <button disabled={busy} className="btn-primary shrink-0 px-5">{busy ? "Checking…" : "Continue"}</button>
         </div>
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
+        <p className="mt-4 text-sm text-muted">
+          Already registered?{" "}
+          <Link href="/guest" className="font-semibold text-brand-700 underline">Get your guest link</Link>
+        </p>
       </form>
     );
   }
@@ -168,6 +172,10 @@ export default function GuestRegisterForm({
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
       <button disabled={busy || !ticketTypeId} className="btn-primary w-full py-3">{busy ? "Registering…" : "Register"}</button>
+      <p className="text-center text-sm text-muted">
+        Already registered?{" "}
+        <Link href="/guest" className="font-semibold text-brand-700 underline">Get your guest link</Link>
+      </p>
       <p className="text-xs leading-relaxed text-muted">
         Your name, email and phone go to {organizerName}, the organizer, to manage the guest list and contact you about this event.
         Look4Event uses them to send your guest link and event emails. Other guests can&apos;t see them.{" "}
