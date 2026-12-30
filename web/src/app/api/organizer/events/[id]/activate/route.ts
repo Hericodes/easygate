@@ -2,12 +2,21 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { loadManagedEvent } from "@/lib/event-manage";
-import { startActivation } from "@/lib/activation";
+import { z } from "zod";
+import { feeDescription, startActivation } from "@/lib/activation";
 import { avenzEnabled, createAvenzPayment } from "@/lib/avenz";
 import { siteUrl } from "@/lib/site";
 import { enforce } from "@/lib/rate-limit";
 
-/** Starts the N500 payment that sends a free event to review. Returns { redirectUrl } (the hub's checkout, or the dev mock). */
+const body = z.object({
+  // An edit that needs a bigger fee than was paid (FeeTopUpError): what the event will become.
+  topUp: z.object({ access: z.enum(["PUBLIC", "CODE", "PRIVATE"]), guests: z.number().int().min(1).max(1_000_000) }).optional(),
+});
+
+/**
+ * Starts the hosting-fee payment that sends a free event to review, or (with `topUp`) the difference an edit needs.
+ * Returns { redirectUrl } (the hub's checkout, or the dev mock).
+ */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getCurrentUser();
@@ -15,14 +24,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     await enforce(`activate:${user.id}`, 10, 600, "Too many payment attempts. Wait a few minutes and try again.");
     const event = await loadManagedEvent(id, user);
-    const activation = await startActivation(event, user.id);
+    const { topUp } = body.parse(await req.json().catch(() => ({})));
+    const activation = await startActivation(event, user.id, topUp);
 
     if (avenzEnabled()) {
       try {
         const payment = await createAvenzPayment({
           reference: activation.reference,
           amountKobo: activation.amountKobo,
-          description: "Free-event fee",
+          description: feeDescription(event, topUp),
           details: [{ label: "Event", value: event.title }],
           customer: { name: user.name, email: user.email },
           returnUrl: `${siteUrl()}/api/payments/verify`,

@@ -1,0 +1,49 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { handleError } from "@/lib/api";
+import { clientIp, enforce } from "@/lib/rate-limit";
+import { registerWithCode, registerWithInvite, sendGuestConfirmation } from "@/lib/guests";
+import { later } from "@/lib/later";
+
+const schema = z
+  .object({
+    // An invite link's token (private events), or the event's slug and an access code (code-only events).
+    invite: z.string().max(100).optional(),
+    slug: z.string().max(200).optional(),
+    code: z.string().max(40).optional(),
+    ticketTypeId: z.string().max(40).optional().nullable(),
+    name: z.string().trim().min(2, "Enter your full name").max(100, "That name is too long"),
+    email: z.string().trim().max(200).email("Enter a valid email address"),
+    phone: z
+      .string()
+      .trim()
+      .max(30)
+      .refine((v) => v === "" || /^\+?[0-9 ()-]{7,}$/.test(v), "Enter a valid phone number, or leave it empty")
+      .optional()
+      .nullable(),
+  })
+  .refine((d) => Boolean(d.invite) !== Boolean(d.slug), "Open your invite link again");
+
+/**
+ * Registers a guest for a private or code-only event, without an account.
+ * { guestPath } on success: the browser goes straight to the guest page.
+ * { checkEmail: true } when the email is already registered: the guest link is emailed again, never shown.
+ */
+export async function POST(req: Request) {
+  try {
+    const ip = await clientIp();
+    await enforce(`register:${ip}`, 20, 600, "Too many registrations from here. Wait a few minutes and try again.");
+    const data = schema.parse(await req.json());
+    const input = { ...data, visitor: ip };
+    const result = data.invite ? await registerWithInvite(data.invite, input) : await registerWithCode(data.slug!, input);
+    if (result.kind === "already") {
+      const id = result.registrationId;
+      if (id) later(() => sendGuestConfirmation(id));
+      return NextResponse.json({ checkEmail: true });
+    }
+    later(() => sendGuestConfirmation(result.registrationId));
+    return NextResponse.json({ guestPath: result.guestPath });
+  } catch (err) {
+    return handleError(err);
+  }
+}

@@ -103,6 +103,7 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       where: {
         status: "APPROVED",
         cancelledAt: null,
+        access: { not: "PRIVATE" },
         reviewedAt: { gte: new Date(now - 7 * DAY) },
         startsAt: { gt: new Date(now) },
         organizer: { followers: { some: { followerId: user.id } } },

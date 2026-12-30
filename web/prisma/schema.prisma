@@ -116,34 +116,41 @@ model OrganizerApplication {
 }
 
 model Event {
-  id               String    @id @default(cuid())
-  slug             String    @unique
-  title            String
-  description      String
-  category         String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
-  campus           String
-  venue            String
-  startsAt         DateTime
-  endsAt           DateTime?
-  imageUrl         String? // flyer: /api/images/<id> (older events may have an outside link)
-  published        Boolean   @default(true)
+  id                   String    @id @default(cuid())
+  slug                 String    @unique
+  title                String
+  description          String
+  category             String // PARTY | CONCERT | CONFERENCE | SPORTS | RELIGIOUS | OTHER
+  campus               String
+  venue                String
+  startsAt             DateTime
+  endsAt               DateTime?
+  imageUrl             String? // flyer: /api/images/<id> (older events may have an outside link)
+  published            Boolean   @default(true)
   // New events wait for an admin: PENDING | APPROVED | REJECTED. Only APPROVED events are public.
   // UNPAID: an all-free event waiting for the organizer's N500 submission fee (then PENDING).
-  status           String    @default("PENDING")
-  reviewNote       String?
-  reviewedAt       DateTime?
+  status               String    @default("PENDING")
+  reviewNote           String?
+  reviewedAt           DateTime?
   // Most tickets one account can hold for this event, across all its ticket types.
-  maxPerUser       Int       @default(10)
+  maxPerUser           Int       @default(10)
   // Set when the organizer changes the event after an admin approved it (admins can re-check it).
-  editedAt         DateTime?
+  editedAt             DateTime?
   // A cancelled event stays visible with a notice, sells nothing, and its orders are refunded.
-  cancelledAt      DateTime?
-  cancelReason     String?
+  cancelledAt          DateTime?
+  cancelReason         String?
   // When the N500 free-event fee was paid. It belongs to the event, so a rejected event can be resubmitted free.
-  activationPaidAt DateTime?
+  activationPaidAt     DateTime?
   // Last time the organizer changed the start time or venue. Buyers from before it may ask for a refund.
-  majorChangeAt    DateTime?
-  createdAt        DateTime  @default(now())
+  majorChangeAt        DateTime?
+  // Who can see the event and register: PUBLIC (listed, anyone buys tickets), CODE (anyone sees the page,
+  // guests need an access code) or PRIVATE (only people with an invite link see it). CODE and PRIVATE events
+  // are always online and guests register with name and email, without an account (see Registration).
+  access               String    @default("PUBLIC")
+  // PRIVATE only: PERSONAL (one link per guest) or SHARED (one link for a group).
+  linkMode             String?
+  registrationClosesAt DateTime?
+  createdAt            DateTime  @default(now())
 
   organizerId String
   organizer   User   @relation("OrganizerEvents", fields: [organizerId], references: [id])
@@ -156,6 +163,10 @@ model Event {
   savedBy       SavedEvent[]
   trackingLinks TrackingLink[]
   promoCodes    PromoCode[]
+  guestInfo     EventGuestInfo?
+  invites       EventInvite[]
+  accessCodes   AccessCode[]
+  registrations Registration[]
 
   @@index([startsAt])
   @@index([campus])
@@ -175,8 +186,9 @@ model TicketType {
   eventId String
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
-  orders  Order[]
-  tickets Ticket[]
+  orders        Order[]
+  tickets       Ticket[]
+  registrations Registration[]
 }
 
 model Order {
@@ -431,4 +443,74 @@ model EventActivation {
 
   @@index([eventId])
   @@index([status, paidAt])
+}
+
+/// What only registered guests of a CODE or PRIVATE event see. Kept out of the Event row so no public page or
+/// API that loads events can return it by accident.
+model EventGuestInfo {
+  eventId    String   @id
+  event      Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  meetingUrl String?
+  updatedAt  DateTime @updatedAt
+}
+
+/// An invite link to a PRIVATE event: PERSONAL (one guest, one registration) or SHARED (a group link).
+/// The link's token is derived from the id with a server secret (lib/guest-tokens.ts); only its hash is stored.
+model EventInvite {
+  id        String    @id @default(cuid())
+  kind      String // PERSONAL | SHARED
+  email     String? // PERSONAL: who it was sent to (lower case)
+  tokenHash String    @unique
+  status    String    @default("ACTIVE") // ACTIVE | USED (personal, registered) | CANCELLED (cancelled, replaced or switched off)
+  sentAt    DateTime?
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  eventId       String
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@index([eventId, kind, status])
+}
+
+/// A code that lets people register for a CODE event. Not case-sensitive (stored upper case).
+model AccessCode {
+  id        String    @id @default(cuid())
+  code      String
+  maxUses   Int? // registrations; null = no limit
+  endsAt    DateTime?
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  eventId       String
+  event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrations Registration[]
+
+  @@unique([eventId, code])
+}
+
+/// A guest of a CODE or PRIVATE event. No account: name and email only. The guest page link's token is
+/// derived from the id (lib/guest-tokens.ts); only its hash is stored. Removing a guest ends their access.
+model Registration {
+  id        String    @id @default(cuid())
+  name      String
+  email     String // lower case; one registration per email per event
+  phone     String?
+  status    String    @default("CONFIRMED") // CONFIRMED | REMOVED
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  removedAt DateTime?
+
+  eventId      String
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketTypeId String
+  ticketType   TicketType   @relation(fields: [ticketTypeId], references: [id])
+  inviteId     String?
+  invite       EventInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+  accessCodeId String?
+  accessCode   AccessCode?  @relation(fields: [accessCodeId], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, email])
+  @@index([email])
+  @@index([accessCodeId, status])
 }

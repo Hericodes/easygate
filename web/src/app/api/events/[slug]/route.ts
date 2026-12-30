@@ -12,7 +12,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       organizer: { select: { name: true } },
     },
   });
-  if (!event || !event.published || event.status !== "APPROVED") return jsonError("Event not found", 404);
+  // Private events are only reachable through an invite link.
+  if (!event || !event.published || event.status !== "APPROVED" || event.access === "PRIVATE") return jsonError("Event not found", 404);
   // For a signed-in caller: whether they saved the event and follow its organizer.
   const user = await getCurrentUser();
   const [saved, following] = user

@@ -11,8 +11,8 @@ export const runtime = "nodejs";
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const event = await prisma.event.findUnique({ where: { slug }, select: { imageUrl: true, status: true, published: true } });
-  const bytes = event?.published && event.status === "APPROVED" ? await loadFlyerBytes(event.imageUrl) : null;
+  const event = await prisma.event.findUnique({ where: { slug }, select: { imageUrl: true, status: true, published: true, access: true } });
+  const bytes = event?.published && event.status === "APPROVED" && event.access !== "PRIVATE" ? await loadFlyerBytes(event.imageUrl) : null;
   const jpeg = bytes
     ? await sharp(bytes)
         .rotate()

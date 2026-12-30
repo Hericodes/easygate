@@ -9,7 +9,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
   const since = new Date(Date.now() - 90 * 24 * 3600e3);
   const events = await prisma.event.findMany({
-    where: { status: "APPROVED", cancelledAt: null, startsAt: { gte: since } },
+    where: { status: "APPROVED", published: true, cancelledAt: null, access: { not: "PRIVATE" }, startsAt: { gte: since } },
     select: { slug: true, createdAt: true, editedAt: true, organizerId: true, startsAt: true },
     orderBy: { startsAt: "asc" },
     take: 5000,

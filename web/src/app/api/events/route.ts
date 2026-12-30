@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { isAllFree } from "@/lib/pricing";
+import { hostingFeeKobo } from "@/lib/pricing";
+import { ONLINE_VENUE } from "@/lib/guests";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer, publishesWithoutReview } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
@@ -12,7 +13,10 @@ import { audit } from "@/lib/audit";
 import { later } from "@/lib/later";
 import { sendEventReviewed } from "@/lib/notify";
 
-/** Upcoming events. ?q=&category=&campus=&cursor= (cursor = nextCursor from the previous page). */
+/**
+ * Upcoming events for the app. ?q=&category=&campus=&cursor= (cursor = nextCursor from the previous page).
+ * Public events only: the app can't register guests for code-only events yet, and private ones are never listed.
+ */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const { events, nextCursor } = await listUpcomingEvents(
@@ -20,6 +24,7 @@ export async function GET(req: Request) {
       q: sp.get("q") ?? undefined,
       campus: sp.get("campus") ?? undefined,
       category: sp.get("category") ?? undefined,
+      publicOnly: true,
     },
     { cursor: sp.get("cursor") ?? undefined, take: Number(sp.get("take")) || undefined },
   );
@@ -44,8 +49,9 @@ export async function POST(req: Request) {
     // Admins' and verified organizers' events go live at once; everyone else's wait for an admin.
     const skipsReview = publishesWithoutReview(user);
     const ticketTypes = data.ticketTypes.map((t) => ({ name: t.name, priceKobo: toKobo(t.priceNaira), quantity: t.quantity }));
-    // An all-free event waits for the organizer's N500 submission fee first, verified or not (admins don't pay).
-    const needsActivation = !admin && isAllFree(ticketTypes);
+    // A free event waits for the organizer's hosting fee first, verified or not (admins don't pay).
+    const needsActivation = !admin && hostingFeeKobo(data.access, ticketTypes) > 0;
+    const online = data.access !== "PUBLIC";
     const live = skipsReview && !needsActivation;
 
     const event = await prisma.event.create({
@@ -55,11 +61,16 @@ export async function POST(req: Request) {
         description: data.description,
         category: data.category,
         campus,
-        venue: data.venue,
+        venue: online ? ONLINE_VENUE : data.venue,
         startsAt: data.startsAt,
         endsAt: data.endsAt,
         imageUrl: data.imageUrl || null,
-        maxPerUser: data.maxPerUser ?? 10,
+        // Guests of private and code-only events register once each, by email.
+        maxPerUser: online ? 1 : (data.maxPerUser ?? 10),
+        access: data.access,
+        linkMode: data.access === "PRIVATE" ? (data.linkMode ?? "PERSONAL") : null,
+        registrationClosesAt: online ? (data.registrationClosesAt ?? null) : null,
+        ...(online ? { guestInfo: { create: { meetingUrl: data.meetingUrl || null } } } : {}),
         organizerId: user.id,
         status: needsActivation ? "UNPAID" : live ? "APPROVED" : "PENDING",
         reviewedAt: live ? new Date() : null,

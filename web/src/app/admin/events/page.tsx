@@ -107,7 +107,7 @@ export default async function AdminEvents({
                       <CalendarIcon className="h-4 w-4 shrink-0" /> {eventDate(e.startsAt)}
                     </p>
                     <p className="flex items-center gap-1.5 text-sm text-muted">
-                      <MapPinIcon className="h-4 w-4 shrink-0" /> <span className="truncate">{e.venue}</span>
+                      <MapPinIcon className="h-4 w-4 shrink-0" /> <span className="truncate">{e.venue}{e.access === "PRIVATE" ? " · Private (invite only)" : e.access === "CODE" ? " · Code needed" : ""}</span>
                     </p>
                   </div>
                 </div>

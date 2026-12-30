@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError } from "@/lib/api";
+import { FeeTopUpError } from "@/lib/activation";
 import { eventInput } from "@/lib/event-input";
 import { loadManagedEvent, updateEvent } from "@/lib/event-manage";
 
@@ -24,6 +25,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const event = await updateEvent(id, user!, data);
     return NextResponse.json({ event });
   } catch (err) {
+    // The form offers to pay the difference, then save again.
+    if (err instanceof FeeTopUpError) {
+      return NextResponse.json({ error: err.message, topUp: { ...err.target, amountKobo: err.amountKobo } }, { status: err.status });
+    }
     return handleError(err);
   }
 }

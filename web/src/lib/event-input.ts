@@ -15,7 +15,8 @@ export const eventInput = z.object({
   description: z.string().trim().min(10, "Add a short description").max(5000),
   category: z.enum(CATEGORIES.map((c) => c.value) as [string, ...string[]]),
   campus: z.string().optional(),
-  venue: z.string().trim().min(2, "Enter the venue").max(200),
+  // Required for public events. Private and code-only events are online, so theirs is always "Online".
+  venue: z.string().trim().max(200).optional().default(""),
   startsAt: z.coerce.date(),
   // Required: lists, ticket sales and payouts all go by when the event ends.
   endsAt: z.preprocess(
@@ -26,8 +27,30 @@ export const eventInput = z.object({
   imageUrl: z.string().trim().max(500).optional().or(z.literal("")).nullable(),
   maxPerUser: z.coerce.number().int().min(1, "Allow at least 1 ticket per person").max(50).optional(),
   ticketTypes: z.array(ticketTypeInput).min(1, "Add at least one ticket type").max(10, "Up to 10 ticket types"),
+  // Who can see the event and register (lib/guests.ts). Leave out for a public event.
+  access: z.enum(["PUBLIC", "CODE", "PRIVATE"]).optional().default("PUBLIC"),
+  linkMode: z.enum(["PERSONAL", "SHARED"]).optional().nullable(),
+  // Private and code-only events: the online meeting link, shown only to registered guests. Can be added later.
+  meetingUrl: z
+    .string()
+    .trim()
+    .max(500, "That meeting link is too long")
+    .refine((v) => v === "" || /^https:\/\/[^\s]+\.[^\s]+$/i.test(v), "Paste the full meeting link, starting with https://")
+    .optional()
+    .nullable(),
+  registrationClosesAt: z.preprocess((v) => (v === null || v === "" ? null : v), z.coerce.date().nullable().optional()),
+}).superRefine((d, ctx) => {
+  if (d.access === "PUBLIC" && d.venue.length < 2) ctx.addIssue({ code: "custom", path: ["venue"], message: "Enter the venue" });
+  if (d.access !== "PUBLIC" && d.ticketTypes.some((t) => t.priceNaira > 0)) {
+    ctx.addIssue({ code: "custom", path: ["ticketTypes"], message: "Private and code-only events are free to join for now" });
+  }
+  if (d.registrationClosesAt && d.endsAt && d.registrationClosesAt > d.endsAt) {
+    ctx.addIssue({ code: "custom", path: ["registrationClosesAt"], message: "Registration has to close before the event ends" });
+  }
 });
 
-export type EventInput = z.infer<typeof eventInput>;
+type ParsedEventInput = z.infer<typeof eventInput>;
+/** A parsed event. Code that builds one itself may leave out access (public) and, for online events, venue. */
+export type EventInput = Omit<ParsedEventInput, "access" | "venue"> & Partial<Pick<ParsedEventInput, "access" | "venue">>;
 
 export const toKobo = (naira: number) => Math.round(naira * 100);

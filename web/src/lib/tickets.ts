@@ -105,6 +105,9 @@ export async function createOrder(input: {
   const event = tt.event;
   if (event.cancelledAt) throw new UserError("This event has been cancelled");
   if (salesClosed(event)) throw new UserError("This event has ended");
+  // Private and code-only events take guest registrations (lib/guests.ts), not ticket orders.
+  if (event.access === "PRIVATE") throw new UserError("Ticket not found", 404);
+  if (event.access !== "PUBLIC") throw new UserError("Register for this event on look4event.com with your access code.");
 
   const free = tt.priceKobo === 0;
   if (free && needsEmailVerification(user)) {

@@ -2,16 +2,18 @@ import crypto from "crypto";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { audit } from "./audit";
-import { FREE_EVENT_FEE_KOBO } from "./pricing";
+import { FREE_EVENT_FEE_KOBO, guestLimit, hostingFeeKobo, onlineFeeTier, ONLINE_EVENT_FEE_TIERS } from "./pricing";
 import { publishesWithoutReview } from "./auth";
 import { later } from "./later";
 import { sendEventReviewed } from "./notify";
 
 /**
- * The N500 fee to submit a free event. An event where every ticket is free starts as UNPAID and
- * stays hidden (not even in the admin review queue) until the organizer pays, verified or not; then it
- * becomes PENDING like any other event, or goes live at once for a verified organizer. The payment belongs to the event: a rejected event can be fixed and
- * resubmitted without paying again. Admins' own events don't pay.
+ * The hosting fee for a free event: N500 for a public one, by guest limit for a private or code-only one
+ * (pricing.ts). An event where every ticket is free starts as UNPAID and stays hidden (not even in the admin
+ * review queue) until the organizer pays, verified or not; then it becomes PENDING like any other event, or goes
+ * live at once for a verified organizer. The payment belongs to the event: a rejected event can be fixed and
+ * resubmitted without paying again, and an edit that needs a bigger fee only pays the difference.
+ * Admins' own events don't pay.
  */
 
 /** Activation references start with this, so payment callbacks know it isn't a ticket order. */
@@ -19,19 +21,71 @@ export const ACTIVATION_PREFIX = "L4E_ACT_";
 
 export const isActivationReference = (reference: string) => reference.startsWith(ACTIVATION_PREFIX);
 
-/** Starts a N500 payment for an UNPAID event. Returns the reference to send to the payment hub. */
-export async function startActivation(event: { id: string; status: string; cancelledAt: Date | null }, userId: string) {
+/** What the organizer has paid in hosting fees for this event so far. */
+export async function feePaidKobo(eventId: string) {
+  const r = await prisma.eventActivation.aggregate({ where: { eventId, status: "PAID" }, _sum: { amountKobo: true } });
+  return r._sum.amountKobo ?? 0;
+}
+
+/** The most guests a free online event's fee covers (Infinity for the top tier). */
+export function guestsCovered(paidKobo: number) {
+  const covered = ONLINE_EVENT_FEE_TIERS.filter((t) => t.feeKobo <= paidKobo);
+  return covered.length ? covered[covered.length - 1].upTo : 0;
+}
+
+/** What an edit would make the event: its access and guest limit, for a bigger fee paid before saving. */
+export type FeeTarget = { access: string; guests: number };
+
+/** The edit needs more fee than was paid (e.g. raising a N100 event above 50 guests). The organizer pays the difference first. */
+export class FeeTopUpError extends UserError {
+  constructor(public target: FeeTarget, public amountKobo: number, message: string) {
+    super(message, 402);
+  }
+}
+
+const requiredFor = (target: FeeTarget) => (target.access === "PUBLIC" ? FREE_EVENT_FEE_KOBO : onlineFeeTier(target.guests).feeKobo);
+
+/**
+ * Starts a hosting-fee payment. Without `topUp`: the fee for an UNPAID event (N500 for a free public event, the
+ * guest-limit tier for a free online one). With `topUp`: the difference an edit needs before it can be saved.
+ * Returns the activation; its reference goes to the payment hub.
+ */
+export async function startActivation(
+  event: { id: string; status: string; cancelledAt: Date | null },
+  userId: string,
+  topUp?: FeeTarget,
+) {
   if (event.cancelledAt) throw new UserError("This event is cancelled");
-  if (event.status !== "UNPAID") throw new UserError("This event doesn't need the submission fee");
-  const activation = await prisma.eventActivation.create({
+  let required: number;
+  if (topUp) {
+    required = requiredFor(topUp);
+  } else {
+    if (event.status !== "UNPAID") throw new UserError("This event doesn't need the submission fee");
+    const current = await prisma.event.findUniqueOrThrow({
+      where: { id: event.id },
+      select: { access: true, ticketTypes: { select: { priceKobo: true, quantity: true } } },
+    });
+    required = hostingFeeKobo(current.access, current.ticketTypes);
+  }
+  const due = required - (await feePaidKobo(event.id));
+  if (due <= 0) throw new UserError(topUp ? "Your fee already covers this. Save your changes again." : "This event's fee is already paid");
+  return prisma.eventActivation.create({
     data: {
       reference: ACTIVATION_PREFIX + Date.now().toString(36) + "_" + crypto.randomBytes(5).toString("hex"),
-      amountKobo: FREE_EVENT_FEE_KOBO,
+      amountKobo: due,
       eventId: event.id,
       userId,
     },
   });
-  return activation;
+}
+
+/** What the payment is called at checkout. */
+export function feeDescription(event: { access: string; ticketTypes: { quantity: number }[] }, topUp?: FeeTarget) {
+  const access = topUp?.access ?? event.access;
+  if (access === "PUBLIC") return "Free-event fee";
+  const guests = topUp?.guests ?? guestLimit(event.ticketTypes);
+  const upTo = onlineFeeTier(guests).upTo;
+  return upTo === Infinity ? "Online event fee (over 300 guests)" : `Online event fee (up to ${upTo} guests)`;
 }
 
 export type ActivationResult =
@@ -55,6 +109,7 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
 
   const goesLive = publishesWithoutReview(activation.event.organizer);
   let published = false;
+  let wasUnpaid = false;
   const claimed = await prisma.$transaction(async (tx) => {
     const n = await tx.eventActivation.updateMany({
       where: { id: activation.id, status: { not: "PAID" } },
@@ -68,6 +123,7 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
       data: goesLive ? { status: "APPROVED", reviewedAt: new Date() } : { status: "PENDING" },
     });
     published = goesLive && moved.count > 0;
+    wasUnpaid = moved.count > 0;
     return true;
   });
 
@@ -77,7 +133,7 @@ export async function confirmActivation(reference: string, paidAmountKobo?: numb
       action: "EVENT_FEE_PAID",
       targetType: "EVENT",
       targetId: activation.eventId,
-      summary: `Paid the free-event fee for ${activation.event.title}; ${published ? "published (verified organizer)" : "sent for review"}`,
+      summary: `Paid ${activation.amountKobo / 100} naira in hosting fees for ${activation.event.title}; ${published ? "published (verified organizer)" : wasUnpaid ? "sent for review" : "to cover more guests"}`,
     });
     if (published) later(() => sendEventReviewed(activation.eventId));
   }

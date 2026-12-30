@@ -53,7 +53,7 @@ export default async function OrganizerPage({ params }: { params: Promise<{ id: 
       take: 24,
       include: { ticketTypes: { select: { priceKobo: true, quantity: true, sold: true, held: true } } },
     }),
-    prisma.event.count({ where: { organizerId: id, status: "APPROVED", cancelledAt: null } }),
+    prisma.event.count({ where: { organizerId: id, status: "APPROVED", cancelledAt: null, access: { not: "PRIVATE" } } }),
     user
       ? prisma.follow.findUnique({ where: { followerId_organizerId: { followerId: user.id, organizerId: id } }, select: { organizerId: true } })
       : null,

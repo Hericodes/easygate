@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireOrganizer } from "@/lib/organizer";
 import { categoryMeta, eventDate, hasEnded, money, naira, soonLabel } from "@/lib/format";
 import { balanceFor } from "@/lib/payouts";
-import { FREE_EVENT_FEE_KOBO, MIN_WITHDRAWAL_KOBO } from "@/lib/pricing";
+import { hostingFeeKobo, MIN_WITHDRAWAL_KOBO } from "@/lib/pricing";
 import { shareCaption } from "@/lib/event-share";
 import { imageIdFromUrl } from "@/lib/images";
 import EventCover from "@/components/EventCover";
@@ -120,18 +120,32 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
           <h2 id="todo" className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-muted">
             <AlertIcon className="h-4 w-4" /> Needs you
           </h2>
-          {today.map((e) => (
-            <TodoRow key={e.id} text={<><b>{e.title}</b> is {whenLabel(e) === "Today" ? "today" : "on now"}. Scan tickets at the gate.</>}>
-              <Link href={`/organizer/events/${e.id}/scan`} className="btn-primary h-9 shrink-0 px-4 text-xs">
-                <ScanQrIcon className="h-4 w-4" /> Scan tickets
-              </Link>
-            </TodoRow>
-          ))}
-          {unpaid.map((e) => (
-            <TodoRow key={e.id} text={<><b>{e.title}</b> isn&apos;t live yet. Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.</>}>
-              <PayEventFeeButton eventId={e.id} label={`Pay ${naira(FREE_EVENT_FEE_KOBO)}`} />
-            </TodoRow>
-          ))}
+          {today.map((e) =>
+            e.access === "PUBLIC" ? (
+              <TodoRow key={e.id} text={<><b>{e.title}</b> is {whenLabel(e) === "Today" ? "today" : "on now"}. Scan tickets at the gate.</>}>
+                <Link href={`/organizer/events/${e.id}/scan`} className="btn-primary h-9 shrink-0 px-4 text-xs">
+                  <ScanQrIcon className="h-4 w-4" /> Scan tickets
+                </Link>
+              </TodoRow>
+            ) : (
+              <TodoRow key={e.id} text={<><b>{e.title}</b> is {whenLabel(e) === "Today" ? "today" : "on now"}. Guests join from their guest page.</>}>
+                <Link href={`/organizer/events/${e.id}/guest-preview`} className="btn-primary h-9 shrink-0 px-4 text-xs">
+                  Check guest page
+                </Link>
+              </TodoRow>
+            ),
+          )}
+          {unpaid.map((e) => {
+            const fee = hostingFeeKobo(e.access, e.ticketTypes);
+            return (
+              <TodoRow
+                key={e.id}
+                text={<><b>{e.title}</b> isn&apos;t live yet. {e.access === "PUBLIC" ? "Free events cost" : "Hosting it costs"} {naira(fee)}.</>}
+              >
+                <PayEventFeeButton eventId={e.id} label={`Pay ${naira(fee)}`} />
+              </TodoRow>
+            );
+          })}
           {rejected.map((e) => (
             <TodoRow key={e.id} text={<><b>{e.title}</b> wasn&apos;t approved{e.reviewNote ? `: ${e.reviewNote}` : "."}</>}>
               <Link href={`/organizer/events/${e.id}/edit`} className="btn-ghost h-9 shrink-0 bg-paper px-4 text-xs">
@@ -265,15 +279,23 @@ function NextUp({ event, earned, soldThisWeek }: { event: DashEvent; earned: num
         </div>
       </div>
       <div className="flex flex-wrap gap-2 border-t border-line bg-page px-4 py-3 sm:px-5">
-        <ShareButton
-          title={event.title}
-          caption={shareCaption(event)}
-          flyerUrl={event.imageUrl ? `/api/events/${event.slug}/flyer?v=${imageIdFromUrl(event.imageUrl) ?? "link"}` : null}
-          fileName={`${event.slug}.jpg`}
-        />
-        <Link href={`/organizer/events/${event.id}/scan`} className="btn-ghost h-10 bg-paper px-4 text-sm">
-          <ScanQrIcon className="h-4 w-4" /> Scan tickets
-        </Link>
+        {event.access !== "PRIVATE" && (
+          <ShareButton
+            title={event.title}
+            caption={shareCaption(event)}
+            flyerUrl={event.imageUrl ? `/api/events/${event.slug}/flyer?v=${imageIdFromUrl(event.imageUrl) ?? "link"}` : null}
+            fileName={`${event.slug}.jpg`}
+          />
+        )}
+        {event.access === "PUBLIC" ? (
+          <Link href={`/organizer/events/${event.id}/scan`} className="btn-ghost h-10 bg-paper px-4 text-sm">
+            <ScanQrIcon className="h-4 w-4" /> Scan tickets
+          </Link>
+        ) : (
+          <Link href={`/organizer/events/${event.id}/access`} className="btn-ghost h-10 bg-paper px-4 text-sm">
+            {event.access === "CODE" ? "Access codes" : "Invite links"}
+          </Link>
+        )}
         <Link href={`/organizer/events/${event.id}`} className="btn-primary h-10 px-4 text-sm sm:ml-auto">
           Manage event <ChevronRightIcon className="h-4 w-4" />
         </Link>

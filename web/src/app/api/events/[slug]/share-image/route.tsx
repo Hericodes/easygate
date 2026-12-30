@@ -28,10 +28,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       imageUrl: true,
       status: true,
       published: true,
+      access: true,
       ticketTypes: { select: { priceKobo: true, quantity: true, sold: true } },
     },
   });
-  if (!event || !event.published || event.status !== "APPROVED") {
+  if (!event || !event.published || event.status !== "APPROVED" || event.access === "PRIVATE") {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
 

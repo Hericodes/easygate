@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
-import { isAllFree } from "./pricing";
+import { guestLimit, hostingFeeKobo, isAllFree } from "./pricing";
+import { FeeTopUpError, feePaidKobo, guestsCovered } from "./activation";
+import { ONLINE_VENUE } from "./guests";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { isAdmin, publishesWithoutReview, type SessionUser } from "./auth";
@@ -49,6 +51,23 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
     throw new UserError("Upload the flyer again, then save");
   }
 
+  // Private and code-only events are online. Switching between public and the others is only possible before
+  // anyone has a ticket or a registration (they'd lose their tickets, or their guest page); code-only and private
+  // can swap any time and keep their guests.
+  const access = data.access ?? "PUBLIC";
+  const online = access !== "PUBLIC";
+  if ((access === "PUBLIC") !== (event.access === "PUBLIC")) {
+    const [orders, regs] = await Promise.all([prisma.order.count({ where: { eventId } }), prisma.registration.count({ where: { eventId } })]);
+    if (orders + regs > 0) {
+      throw new UserError(
+        event.access === "PUBLIC"
+          ? "This event already has ticket orders, so it has to stay public."
+          : "This event already has guests, so it can't become a public event.",
+      );
+    }
+  }
+  data = { ...data, venue: online ? ONLINE_VENUE : (data.venue ?? "") };
+
   const changes: string[] = [];
   if (data.startsAt.getTime() !== event.startsAt.getTime()) {
     changes.push(`New start time: ${fmt(data.startsAt)} (was ${fmt(event.startsAt)}).`);
@@ -67,11 +86,28 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   const removed = event.ticketTypes.filter((t) => !keep.has(t.id));
 
   const admin = isAdmin(user);
-  // The N500 free-event fee: needed when an unpaid-for event ends up with only free tickets.
-  // Events that were free before the fee existed (or were already free) aren't charged for an edit.
-  const nowFree = isAllFree(data.ticketTypes.map((t) => ({ priceKobo: toKobo(t.priceNaira) })));
+  // The hosting fee (N500 for a free public event, by guest limit for a free online one).
+  // Never paid: the event waits, hidden, until it is (UNPAID). Paid, but the edit needs more (more guests, or
+  // a private event made public): the organizer pays the difference first, then saves again.
+  // Public events that were free before the fee existed (or were already free) aren't charged for an edit.
+  const newTypes = data.ticketTypes.map((t) => ({ priceKobo: toKobo(t.priceNaira), quantity: t.quantity }));
+  const nowFree = isAllFree(newTypes);
   const becameFree = nowFree && !isAllFree(event.ticketTypes);
-  const needsFee = !admin && !event.activationPaidAt && (event.status === "UNPAID" ? nowFree : becameFree);
+  const required = admin ? 0 : hostingFeeKobo(access, newTypes);
+  const paidFee = admin ? 0 : await feePaidKobo(eventId);
+  if (paidFee > 0 && required > paidFee) {
+    const guests = guestLimit(newTypes);
+    const covered = guestsCovered(paidFee);
+    throw new FeeTopUpError(
+      { access: access, guests },
+      required - paidFee,
+      access === "PUBLIC"
+        ? `Free public events cost ${required / 100} naira to host. Pay the ${(required - paidFee) / 100} naira difference, then save again.`
+        : `Your fee covers up to ${covered} guests. Pay ${(required - paidFee) / 100} naira more to allow ${guests}, then save again.`,
+    );
+  }
+  const needsFee =
+    !admin && paidFee === 0 && !event.activationPaidAt && (online ? required > 0 : event.status === "UNPAID" ? nowFree : becameFree);
   // An event waiting for the fee that now has paid tickets: a verified organizer's goes live, others go to review.
   const published = !needsFee && event.status === "UNPAID" && !admin && publishesWithoutReview(user);
   await prisma.$transaction(async (tx) => {
@@ -114,7 +150,10 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         endsAt: data.endsAt,
         imageUrl: data.imageUrl || null,
         ...(data.campus && isCampus(data.campus) ? { campus: data.campus } : {}),
-        ...(data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),
+        ...(online ? { maxPerUser: 1 } : data.maxPerUser ? { maxPerUser: data.maxPerUser } : {}),
+        access: access,
+        linkMode: access === "PRIVATE" ? (data.linkMode ?? event.linkMode ?? "PERSONAL") : null,
+        registrationClosesAt: online ? (data.registrationClosesAt ?? null) : null,
         ...(majorChange ? { majorChangeAt: new Date() } : {}),
         ...(needsFee
           ? { status: "UNPAID" } // hidden until the free-event fee is paid
@@ -129,6 +168,11 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
                 : {}),
       } satisfies Prisma.EventUpdateInput,
     });
+    if (online) {
+      // Left out of the request: keep the link as it is.
+      const meetingUrl = data.meetingUrl === undefined ? undefined : data.meetingUrl || null;
+      await tx.eventGuestInfo.upsert({ where: { eventId }, create: { eventId, meetingUrl: meetingUrl ?? null }, update: { meetingUrl } });
+    }
   });
 
   await audit({
@@ -206,6 +250,19 @@ async function emailCancellation(eventId: string) {
       button: { label: "See my orders", href: "/tickets/history" },
     });
     await sendEmail({ to: b.user.email, subject: `Cancelled: ${event.title}`, html, text });
+  }
+  // Guests of private and code-only events (no accounts, free registration).
+  const guests = await prisma.registration.findMany({ where: { eventId, status: "CONFIRMED" }, select: { email: true, name: true } });
+  for (const g of guests) {
+    const { html, text } = layout({
+      heading: `${event.title} has been cancelled`,
+      paragraphs: [
+        `Hi ${g.name.split(" ")[0]}, sorry: the organizer cancelled ${event.title} (${fmt(event.startsAt)}).`,
+        ...(event.cancelReason ? [`Reason: ${event.cancelReason}`] : []),
+        "You don't need to do anything.",
+      ],
+    });
+    await sendEmail({ to: g.email, subject: `Cancelled: ${event.title}`, html, text });
   }
 }
 

@@ -9,7 +9,9 @@ import EventStatusChip from "@/components/EventStatusChip";
 import SalesChart from "@/components/SalesChart";
 import StatTile from "@/components/StatTile";
 import PayEventFeeButton from "@/components/PayEventFeeButton";
-import { FREE_EVENT_FEE_KOBO } from "@/lib/pricing";
+import { guestLimit, hostingFeeKobo } from "@/lib/pricing";
+import { feePaidKobo } from "@/lib/activation";
+import { registrationState } from "@/lib/guests";
 import { publishesWithoutReview } from "@/lib/auth";
 import { buyerPrice } from "@/lib/pricing";
 import {
@@ -17,7 +19,11 @@ import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EyeIcon,
+  GlobeIcon,
+  KeyIcon,
   LinkIcon,
+  LockIcon,
   PencilIcon,
   ScanIcon,
   SettingsIcon,
@@ -43,6 +49,17 @@ export default async function ManageEventPage({
   // A verified organizer's event goes live once the free-event fee is paid; others go to review.
   const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
   const liveAfterFee = publishesWithoutReview(owner);
+  const online = event.access !== "PUBLIC";
+  const [guestCount, invitesOut, accessCodes, feeAlreadyPaid] = online
+    ? await Promise.all([
+        prisma.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
+        prisma.eventInvite.count({ where: { eventId: id, kind: "PERSONAL", status: "ACTIVE" } }),
+        prisma.accessCode.count({ where: { eventId: id, active: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
+        feePaidKobo(id),
+      ])
+    : [0, 0, 0, await feePaidKobo(id)];
+  // What the organizer still has to pay before the event goes to review (N500 public, by guest limit online).
+  const feeDue = Math.max(0, hostingFeeKobo(event.access, event.ticketTypes) - feeAlreadyPaid);
   const [ticketCount, checkedIn, paid, refunds, days, staffCount, linkCount, fromLinks, activeCodes] = await Promise.all([
     prisma.ticket.count({ where: { eventId: id, voidedAt: null } }),
     prisma.ticket.count({ where: { eventId: id, voidedAt: null, checkedInAt: { not: null } } }),
@@ -76,17 +93,23 @@ export default async function ManageEventPage({
             <EventStatusChip status={event.status} ended={ended} cancelled={cancelled} />
             <h1 className="mt-1 text-xl font-extrabold leading-tight sm:text-2xl">{event.title}</h1>
             <p className="mt-1 text-sm text-muted">
-              {eventDate(event.startsAt)} · {event.venue}, {campusInfo(event.campus).short}
+              {eventDate(event.startsAt)} · {online ? "Online" : `${event.venue}, ${campusInfo(event.campus).short}`}
             </p>
+            {online && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-page px-2.5 py-0.5 text-xs font-semibold text-ink ring-1 ring-line">
+                {event.access === "PRIVATE" ? <LockIcon className="h-3.5 w-3.5" /> : <KeyIcon className="h-3.5 w-3.5" />}
+                {event.access === "PRIVATE" ? `Private · ${event.linkMode === "SHARED" ? "shared link" : "personal invite links"}` : "Public + code"}
+              </p>
+            )}
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Link href={`/events/${event.slug}`} className="btn-ghost flex-1 sm:flex-none">View page</Link>
+            <Link href={`/events/${event.slug}`} className="btn-ghost flex-1 sm:flex-none">{event.access === "PRIVATE" ? "Preview page" : "View page"}</Link>
             {!cancelled && !ended && (
               <Link href={`/organizer/events/${id}/edit`} className="btn-ghost flex-1 sm:flex-none">
                 <PencilIcon className="h-4 w-4" /> Edit
               </Link>
             )}
-            {!cancelled && (
+            {!cancelled && !online && (
               <Link href={`/organizer/events/${id}/scan`} className="btn-primary flex-1 sm:flex-none">
                 <ScanIcon className="h-4 w-4" /> Scan tickets
               </Link>
@@ -96,7 +119,11 @@ export default async function ManageEventPage({
         {saved && (
           <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
             <span className="font-bold">Saved. </span>
-            {event.status === "PENDING" ? "It's back with an admin for review." : "If you changed the date, time or venue, ticket holders have been emailed."}
+            {event.status === "PENDING"
+              ? "It's back with an admin for review."
+              : online
+                ? "Guests see the changes on their guest page."
+                : "If you changed the date, time or venue, ticket holders have been emailed."}
           </p>
         )}
         {cancelled && (
@@ -109,18 +136,21 @@ export default async function ManageEventPage({
           <p className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
             <span className="font-bold">Payment received. </span>
             {event.status === "APPROVED" ? "Your event is live." : "Your event has been sent for review."}
+            {online && " Raising the guest limit? Open Edit and save your changes again."}
           </p>
         )}
         {event.status === "UNPAID" && !cancelled && (
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
             <p className="min-w-0 flex-1">
               <span className="font-bold">{fee === "failed" ? "The payment didn't go through. " : "One step left. "}</span>
-              Free events cost {naira(FREE_EVENT_FEE_KOBO)} to submit.{" "}
+              {online
+                ? `Hosting this event costs ${naira(feeDue)} (up to ${guestLimit(event.ticketTypes).toLocaleString()} guests). `
+                : `Free events cost ${naira(feeDue)} to submit. `}
               {liveAfterFee
                 ? "After you pay, your event goes live."
                 : "After you pay, an admin reviews your event; if it isn't approved you can fix it and resubmit without paying again."}
             </p>
-            <PayEventFeeButton eventId={id} label={`Pay ${naira(FREE_EVENT_FEE_KOBO)} and submit`} />
+            <PayEventFeeButton eventId={id} label={`Pay ${naira(feeDue)} and submit`} />
           </div>
         )}
         {event.status === "PENDING" && (
@@ -138,6 +168,21 @@ export default async function ManageEventPage({
         )}
       </div>
 
+      {online ? (
+        <OnlineTools
+          id={id}
+          access={event.access}
+          linkMode={event.linkMode}
+          open={open}
+          guests={guestCount}
+          limit={guestLimit(event.ticketTypes)}
+          invitesOut={invitesOut}
+          activeCodes={accessCodes}
+          registration={registrationState(event, event.ticketTypes)}
+          closesAt={event.registrationClosesAt}
+        />
+      ) : (
+      <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatTile label="Tickets sold" value={ticketCount.toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} />
         <StatTile
@@ -223,7 +268,82 @@ export default async function ManageEventPage({
           </tbody>
         </table>
       </div>
+      </>
+      )}
     </div>
+  );
+}
+
+const REGISTRATION_LABEL = { open: "Open", closed: "Closed", full: "Full", cancelled: "Cancelled", ended: "Ended" } as const;
+
+/** A private or code-only event: guests instead of tickets, and its own tools. */
+function OnlineTools({
+  id,
+  access,
+  linkMode,
+  open,
+  guests,
+  limit,
+  invitesOut,
+  activeCodes,
+  registration,
+  closesAt,
+}: {
+  id: string;
+  access: string;
+  linkMode: string | null;
+  open: boolean;
+  guests: number;
+  limit: number;
+  invitesOut: number;
+  activeCodes: number;
+  registration: keyof typeof REGISTRATION_LABEL;
+  closesAt: Date | null;
+}) {
+  const tool = (path: string) => `/organizer/events/${id}/${path}`;
+  const accessSummary =
+    access === "CODE"
+      ? activeCodes
+        ? `${activeCodes} active ${activeCodes === 1 ? "code" : "codes"}`
+        : "Make a code so people can register"
+      : linkMode === "SHARED"
+        ? "Copy, replace or switch off the shared link"
+        : invitesOut
+          ? `${invitesOut} ${invitesOut === 1 ? "invite" : "invites"} not used yet`
+          : "Invite guests by email";
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
+        <StatTile label="Registered" value={guests.toLocaleString()} hint={`of ${limit.toLocaleString()} places`} icon={<UsersIcon className="h-5 w-5" />} />
+        <StatTile label="Places left" value={Math.max(0, limit - guests).toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} delay={70} />
+        <StatTile
+          className="col-span-2 lg:col-span-1"
+          label="Registration"
+          value={REGISTRATION_LABEL[registration]}
+          hint={registration === "open" && closesAt ? `closes ${eventDate(closesAt)}` : undefined}
+          icon={<GlobeIcon className="h-5 w-5" />}
+          delay={140}
+        />
+      </div>
+      <section aria-label="Event tools" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ToolCard
+          href={tool("guests")}
+          icon={<UsersIcon className="h-5 w-5" />}
+          title="Guests"
+          summary={guests ? `${guests.toLocaleString()} registered · search, remove, export` : "No one has registered yet"}
+        />
+        {open && (
+          <ToolCard
+            href={tool("access")}
+            icon={access === "CODE" ? <KeyIcon className="h-5 w-5" /> : <LinkIcon className="h-5 w-5" />}
+            title={access === "CODE" ? "Access codes" : "Invite links"}
+            summary={accessSummary}
+          />
+        )}
+        <ToolCard href={tool("guest-preview")} icon={<EyeIcon className="h-5 w-5" />} title="Preview guest page" summary="See what registered guests see" />
+        {open && <ToolCard href={tool("settings")} icon={<SettingsIcon className="h-5 w-5" />} title="Edit or cancel" summary="Change details, or call the event off" />}
+      </section>
+    </>
   );
 }
 

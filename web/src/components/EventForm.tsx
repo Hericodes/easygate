@@ -3,11 +3,22 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CATEGORIES, eventTimesProblem, naira } from "@/lib/format";
-import { buyerPrice, FREE_EVENT_FEE_KOBO, SERVICE_FEE_PERCENT } from "@/lib/pricing";
+import { buyerPrice, FREE_EVENT_FEE_KOBO, onlineFeeTier, ONLINE_EVENT_FEE_TIERS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import FlyerUpload from "./FlyerUpload";
-import { LockIcon, XIcon } from "./icons";
+import { GlobeIcon, KeyIcon, LockIcon, MapPinIcon, XIcon } from "./icons";
 
 type TT = { id?: string; name: string; priceNaira: string; quantity: string; taken?: number };
+type Access = "PUBLIC" | "CODE" | "PRIVATE";
+type LinkMode = "PERSONAL" | "SHARED";
+
+const ACCESS_OPTIONS: { value: Access; title: string; text: string; icon: React.ReactNode }[] = [
+  { value: "PUBLIC", title: "Public", text: "Listed on Look4Event. Anyone can get tickets.", icon: <MapPinIcon className="h-5 w-5" /> },
+  { value: "CODE", title: "Public + code", text: "Anyone can see it; only people with your code can register. Online.", icon: <KeyIcon className="h-5 w-5" /> },
+  { value: "PRIVATE", title: "Private", text: "Hidden. Only people with your invite link can see it and register. Online.", icon: <LockIcon className="h-5 w-5" /> },
+];
+
+const tierText = (t: (typeof ONLINE_EVENT_FEE_TIERS)[number], prev?: number) =>
+  t.upTo === Infinity ? `over ${prev} guests` : `up to ${t.upTo} guests`;
 
 export type EventFormInitial = {
   id: string;
@@ -22,6 +33,13 @@ export type EventFormInitial = {
   imageUrl: string;
   maxPerUser: number;
   ticketTypes: { id: string; name: string; priceNaira: number; quantity: number; taken: number }[];
+  access: Access;
+  linkMode: LinkMode | null;
+  meetingUrl: string;
+  /** Lagos time, like startsAt; "" for none. */
+  registrationClosesAt: string;
+  /** Guests registered so far (private and code-only events). */
+  guests: number;
 };
 
 /** A datetime-local value is a Lagos wall-clock time (every event is in Nigeria). */
@@ -55,6 +73,7 @@ export default function EventForm({
   autoApprove = false,
   noFee = false,
   feeExempt = false,
+  feePaidKobo = 0,
   initial,
   campuses = [],
   defaultCampus,
@@ -63,6 +82,8 @@ export default function EventForm({
   noFee?: boolean;
   /** Doesn't need the free-event fee (already paid, or free since before the fee existed). */
   feeExempt?: boolean;
+  /** Hosting fees already paid for this event (an online event's fee goes by its guest limit). */
+  feePaidKobo?: number;
   initial?: EventFormInitial;
   campuses?: { code: string; name: string }[];
   defaultCampus?: string;
@@ -80,9 +101,21 @@ export default function EventForm({
   const [startsAt, setStartsAt] = useState(initial?.startsAt ?? "");
   const [endsAt, setEndsAt] = useState(initial?.endsAt ?? "");
   const runs = howLong(startsAt, endsAt);
+  const [access, setAccess] = useState<Access>(initial?.access ?? "PUBLIC");
+  const [linkMode, setLinkMode] = useState<LinkMode>(initial?.linkMode ?? "PERSONAL");
+  const online = access !== "PUBLIC";
+  // Private and code-only events have one free "Guest" ticket type; its quantity is the guest limit.
+  const [guestLimit, setGuestLimit] = useState(String(initial?.access && initial.access !== "PUBLIC" ? (initial.ticketTypes[0]?.quantity ?? 50) : 50));
+  const guestsTaken = initial?.access !== "PUBLIC" ? (initial?.ticketTypes[0]?.taken ?? 0) : 0;
+  const [topUp, setTopUp] = useState<{ access: Access; guests: number; amountKobo: number } | null>(null);
 
-  const needsFee = !noFee && !feeExempt && ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
-  const submitLabelFee = needsFee ? ` and pay ${naira(FREE_EVENT_FEE_KOBO)}` : "";
+  const allFree = ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
+  // What's left to pay. Public: N500 for a free event. Online: the guest-limit tier, less anything paid before.
+  const onlineFee = onlineFeeTier(Math.max(1, Number(guestLimit) || 1)).feeKobo;
+  const feeDue = noFee ? 0 : online ? Math.max(0, onlineFee - feePaidKobo) : !feeExempt && allFree ? FREE_EVENT_FEE_KOBO : 0;
+  // A bigger fee on an event that already paid one is paid separately, before saving (the server asks).
+  const needsFee = feeDue > 0 && !(online && feePaidKobo > 0);
+  const submitLabelFee = needsFee ? ` and pay ${naira(feeDue)}` : "";
 
   function updateTT(i: number, patch: Partial<TT>) {
     setTicketTypes((list) => list.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -91,9 +124,28 @@ export default function EventForm({
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (uploading) return;
+    if (editing && initial && initial.guests > 0 && initial.access !== access) {
+      const ok = confirm(
+        `${initial.guests} ${initial.guests === 1 ? "guest has" : "guests have"} registered. They keep their places and guest pages. ` +
+          (access === "PRIVATE" ? "From now on, people need an invite link to see the event." : "From now on, anyone can see the event and people need a code to register."),
+      );
+      if (!ok) return;
+    }
+    if (editing && initial?.access === "PRIVATE" && access === "PRIVATE" && initial.linkMode && initial.linkMode !== linkMode) {
+      const ok = confirm(
+        linkMode === "SHARED"
+          ? "Personal invite links that haven't been used will stop working. Guests who registered keep their places."
+          : "The shared link will stop working. Guests who registered keep their places.",
+      );
+      if (!ok) return;
+    }
     setError("");
+    setTopUp(null);
     setLoading(true);
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    const guestTypes = [
+      { id: initial?.access !== "PUBLIC" ? initial?.ticketTypes[0]?.id : undefined, name: initial?.access !== "PUBLIC" ? (initial?.ticketTypes[0]?.name ?? "Guest") : "Guest", priceNaira: "0", quantity: guestLimit },
+    ].map(({ id, ...t }) => (id ? { id, ...t } : t));
     const res = await fetch(editing ? `/api/organizer/events/${initial!.id}` : "/api/events", {
       method: editing ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -102,12 +154,21 @@ export default function EventForm({
         startsAt: fromLagosInput(f.startsAt) ?? "",
         endsAt: fromLagosInput(f.endsAt) ?? "",
         maxPerUser: Number(f.maxPerUser) || undefined,
-        ticketTypes: ticketTypes.map(({ taken: _taken, ...t }) => t),
+        ticketTypes: online ? guestTypes : ticketTypes.map(({ taken: _taken, ...t }) => t),
+        access,
+        linkMode: access === "PRIVATE" ? linkMode : null,
+        venue: online ? "" : f.venue,
+        meetingUrl: online ? (f.meetingUrl ?? "") : null,
+        registrationClosesAt: online ? (fromLagosInput(f.registrationClosesAt ?? "") ?? null) : null,
       }),
     });
     const body = await res.json();
     setLoading(false);
-    if (!res.ok) return setError(body.error);
+    if (!res.ok) {
+      setError(body.error);
+      if (body.topUp) setTopUp(body.topUp);
+      return;
+    }
     if (body.needsActivation || body.event?.status === "UNPAID") {
       // A free event: straight on to the N500 submission fee.
       const pay = await fetch(`/api/organizer/events/${body.event.id}/activate`, { method: "POST" });
@@ -121,12 +182,104 @@ export default function EventForm({
     router.refresh();
   }
 
+  /** The edit needs a bigger hosting fee: pay the difference, then come back and save again. */
+  async function payTopUp() {
+    if (!topUp || !initial) return;
+    setLoading(true);
+    const res = await fetch(`/api/organizer/events/${initial.id}/activate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topUp: { access: topUp.access, guests: topUp.guests } }),
+    });
+    const body = await res.json().catch(() => ({}));
+    setLoading(false);
+    if (res.ok && body.redirectUrl) window.location.href = body.redirectUrl;
+    else setError(body.error ?? "We couldn't start the payment. Please try again.");
+  }
+
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <section className="card p-5 sm:p-6">
         <h2 className="font-bold">Event flyer</h2>
         <p className="mb-4 mt-0.5 text-sm text-muted">Optional. Without one, your event gets a cover in its type&apos;s colours.</p>
         <FlyerUpload onBusy={setUploading} initialUrl={initial?.imageUrl} />
+      </section>
+
+      <section className="card space-y-4 p-5 sm:p-6">
+        <div>
+          <h2 className="font-bold">Who can come?</h2>
+          <p className="mt-0.5 text-sm text-muted">Public + code and Private events happen online; guests register with their name and email.</p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Who can come">
+          {ACCESS_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={access === o.value}
+              onClick={() => setAccess(o.value)}
+              className={`rounded-2xl p-3.5 text-left ring-1 transition-colors ${access === o.value ? "bg-brand-50 ring-2 ring-brand-500" : "ring-line hover:bg-page"}`}
+            >
+              <span className={access === o.value ? "text-brand-700" : "text-muted"}>{o.icon}</span>
+              <span className="mt-2 block font-bold text-ink">{o.title}</span>
+              <span className="mt-0.5 block text-xs leading-snug text-muted">{o.text}</span>
+            </button>
+          ))}
+        </div>
+        {access === "PRIVATE" && (
+          <fieldset className="rounded-2xl bg-page p-4 ring-1 ring-line">
+            <legend className="sr-only">Invite links</legend>
+            <p className="text-sm font-semibold">Invite links</p>
+            <label className="mt-2 flex cursor-pointer items-start gap-2.5 text-sm">
+              <input type="radio" name="linkModeChoice" className="mt-1" checked={linkMode === "PERSONAL"} onChange={() => setLinkMode("PERSONAL")} />
+              <span>
+                <span className="font-semibold">A personal link for each guest</span> <span className="text-xs text-muted">(recommended)</span>
+                <span className="block text-xs text-muted">You add guests&apos; emails. Each link registers one person and can be cancelled or replaced.</span>
+              </span>
+            </label>
+            <label className="mt-2 flex cursor-pointer items-start gap-2.5 text-sm">
+              <input type="radio" name="linkModeChoice" className="mt-1" checked={linkMode === "SHARED"} onChange={() => setLinkMode("SHARED")} />
+              <span>
+                <span className="font-semibold">One shared link for everyone</span>
+                <span className="block text-xs text-muted">Easy to post in a group chat, but anyone it&apos;s forwarded to can register too. You can switch it off or replace it.</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
+        {online && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="meetingUrl">
+                Meeting link <span className="font-normal text-muted">(you can add it later)</span>
+              </label>
+              <input
+                id="meetingUrl"
+                name="meetingUrl"
+                type="url"
+                inputMode="url"
+                maxLength={500}
+                className="input"
+                defaultValue={initial?.meetingUrl}
+                placeholder="https://meet.google.com/… or a Zoom or Teams link"
+              />
+              <p className="mt-1 text-xs text-muted">Only registered guests see it, on their guest page.</p>
+            </div>
+            <div>
+              <label className="label" htmlFor="registrationClosesAt">
+                Registration closes <span className="font-normal text-muted">(optional)</span>
+              </label>
+              <input
+                id="registrationClosesAt"
+                name="registrationClosesAt"
+                type="datetime-local"
+                className="input"
+                max={endsAt || undefined}
+                defaultValue={initial?.registrationClosesAt}
+              />
+              <p className="mt-1 text-xs text-muted">Nigerian time. Leave empty to take guests until the event ends.</p>
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="card space-y-4 p-6">
@@ -165,10 +318,16 @@ export default function EventForm({
               </select>
             </div>
           )}
-          <div className="sm:col-span-2">
-            <label className="label" htmlFor="venue">Venue</label>
-            <input id="venue" name="venue" required className="input" defaultValue={initial?.venue} placeholder="e.g. Main Auditorium, Ago-Iwoye" />
-          </div>
+          {online ? (
+            <p className="flex items-center gap-2 text-sm text-muted sm:col-span-2">
+              <GlobeIcon className="h-4 w-4" /> Online event: guests get the meeting link after they register.
+            </p>
+          ) : (
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="venue">Venue</label>
+              <input id="venue" name="venue" required className="input" defaultValue={initial?.venue === "Online" ? "" : initial?.venue} placeholder="e.g. Main Auditorium, Ago-Iwoye" />
+            </div>
+          )}
           <div>
             <label className="label" htmlFor="startsAt">Starts (Nigerian time)</label>
             <input
@@ -198,11 +357,45 @@ export default function EventForm({
             <p className={`text-xs sm:col-span-2 ${runs.ok ? "text-muted" : "font-medium text-red-700"}`}>{runs.text}</p>
           )}
         </div>
-        {editing && (
+        {editing && !online && (
           <p className="text-xs text-muted">Changing the date, time or venue emails everyone who has a ticket.</p>
         )}
       </section>
 
+      {online && (
+        <section className="card space-y-3 p-6">
+          <h2 className="font-bold">Guests</h2>
+          <div>
+            <label className="label" htmlFor="guestLimit">Most guests who can register</label>
+            <input
+              id="guestLimit"
+              type="number"
+              inputMode="numeric"
+              min={Math.max(1, guestsTaken)}
+              max={100000}
+              required
+              value={guestLimit}
+              onChange={(e) => setGuestLimit(e.target.value)}
+              className="input max-w-[10rem]"
+            />
+            {guestsTaken > 0 && <p className="mt-1 text-xs text-muted">{guestsTaken} registered so far, so it can&apos;t go below that.</p>}
+          </div>
+          <p className="text-sm text-muted">Registration is free for guests. Each person registers once, with their email.</p>
+          {!noFee && (
+            <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+              <p>
+                <strong>Hosting fee: {naira(onlineFee)}</strong> for {tierText(onlineFeeTier(Math.max(1, Number(guestLimit) || 1)), 300)}.
+                {feePaidKobo > 0 ? (feeDue > 0 ? ` You've paid ${naira(feePaidKobo)}; raising the limit this far costs ${naira(feeDue)} more.` : " Already paid.") : ""}
+              </p>
+              <p className="mt-1 text-xs">
+                {ONLINE_EVENT_FEE_TIERS.map((t, i) => `${naira(t.feeKobo)} ${tierText(t, ONLINE_EVENT_FEE_TIERS[i - 1]?.upTo)}`).join(" · ")}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {!online && (
       <section className="card space-y-3 p-6">
         <div className="flex items-center justify-between">
           <h2 className="font-bold">Ticket types</h2>
@@ -302,8 +495,18 @@ export default function EventForm({
           <p className="mt-1 text-xs text-muted">For free events, a low number (like 2) stops one person claiming everything.</p>
         </div>
       </section>
+      )}
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && (
+        <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p>{error}</p>
+          {topUp && (
+            <button type="button" onClick={payTopUp} disabled={loading} className="btn-primary mt-2">
+              Pay {naira(topUp.amountKobo)}
+            </button>
+          )}
+        </div>
+      )}
       <button disabled={loading || uploading} className="btn-primary w-full py-3">
         {uploading
           ? "Waiting for the flyer…"
@@ -312,7 +515,7 @@ export default function EventForm({
             : editing
               ? `Save changes${submitLabelFee}`
               : needsFee
-                ? `Continue to pay ${naira(FREE_EVENT_FEE_KOBO)}`
+                ? `Continue to pay ${naira(feeDue)}`
                 : autoApprove
                   ? "Publish event"
                   : "Submit event for review"}

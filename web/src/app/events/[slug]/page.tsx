@@ -17,7 +17,9 @@ import SaveButton from "@/components/SaveButton";
 import FollowButton from "@/components/FollowButton";
 import { campusInfo } from "@/lib/campus";
 import TicketOptions from "@/components/TicketOptions";
-import { AlertIcon, CalendarIcon, ChevronLeftIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
+import GuestRegisterForm from "@/components/GuestRegisterForm";
+import { registrationState } from "@/lib/guests";
+import { AlertIcon, CalendarIcon, ChevronLeftIcon, GlobeIcon, KeyIcon, LockIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +40,8 @@ const getEvent = cache((slug: string) =>
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const event = await getEvent(slug);
-  if (!event || !event.published || event.status !== "APPROVED") {
+  // Private events are only seen through invite links, and never by search engines or link previews.
+  if (!event || !event.published || event.status !== "APPROVED" || event.access === "PRIVATE") {
     return { title: "Event · Look4Event", robots: { index: false } };
   }
   const description = shareDescription(event);
@@ -65,17 +68,25 @@ export default async function EventPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ promo?: string }>;
+  searchParams: Promise<{ promo?: string; code?: string }>;
 }) {
   const { slug } = await params;
+  const sp = await searchParams;
   // A shared link with a promo code (?promo=EARLYBIRD) carries it into checkout.
-  const promo = ((await searchParams).promo ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  const promo = (sp.promo ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  // A code-only event's link with its access code (?code=TEAM2027) fills in the code box.
+  const accessCode = (sp.code ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
   const [event, user] = await Promise.all([getEvent(slug), getCurrentUser()]);
   if (!event || !event.published) notFound();
   // Events waiting for review (or rejected) are only visible to their organizer and admins.
   const approved = event.status === "APPROVED";
   const canPreview = Boolean(user && (event.organizerId === user.id || isAdmin(user)));
   if (!approved && !canPreview) notFound();
+  // A private event's page is only for its organizer and admins; guests see it through their invite link.
+  const isPrivate = event.access === "PRIVATE";
+  const isCode = event.access === "CODE";
+  const online = isPrivate || isCode;
+  if (isPrivate && !canPreview) notFound();
 
   const [saved, following] = user
     ? await Promise.all([
@@ -95,6 +106,16 @@ export default async function EventPage({
 
   return (
     <div>
+      {isPrivate && (
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink">
+          <LockIcon className="mt-0.5 h-5 w-5 shrink-0 text-muted" />
+          <p>
+            <span className="font-semibold">Private event. </span>
+            Only you can see this page. Guests open the event through their invite link and register there.
+          </p>
+        </div>
+      )}
+
       {!approved && (
         <div className="mb-5 flex items-start gap-3 rounded-xl border border-[#e7c98f] bg-[#f8ecd3] px-4 py-3 text-sm text-[#6b4a12]">
           <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
@@ -122,13 +143,13 @@ export default async function EventPage({
           <ChevronLeftIcon className="h-4 w-4" strokeWidth={2.2} /> All events
         </Link>
         <div className="flex items-center gap-2">
-          {approved && !cancelled && <SaveButton slug={event.slug} initial={Boolean(saved)} loggedIn={Boolean(user)} />}
-          <ShareButton
+          {approved && !cancelled && !isPrivate && <SaveButton slug={event.slug} initial={Boolean(saved)} loggedIn={Boolean(user)} />}
+          {!isPrivate && <ShareButton
             title={event.title}
             caption={shareCaption(event)}
             flyerUrl={approved && event.imageUrl ? `/api/events/${event.slug}/flyer?v=${imageIdFromUrl(event.imageUrl) ?? "link"}` : null}
             fileName={`${event.slug}.jpg`}
-          />
+          />}
         </div>
       </div>
 
@@ -149,6 +170,11 @@ export default async function EventPage({
         {/* Details */}
         <article className="animate-fade-up min-w-0" style={{ animationDelay: "60ms" }}>
           <p className="eyebrow">
+            {isCode && (
+              <span className="mr-2 inline-flex items-center gap-1 text-brand-700">
+                <KeyIcon className="h-3.5 w-3.5" /> Code needed ·
+              </span>
+            )}
             {cat.label} · {start.weekday} {start.day} {start.month}
           </p>
           <h1 className="mt-3 text-4xl font-medium leading-[1.05] sm:text-5xl">{event.title}</h1>
@@ -187,7 +213,11 @@ export default async function EventPage({
               title={`${start.weekday}, ${start.day} ${start.month} ${start.year}`}
               sub={end ? `${start.time} – ${end.time}` : `Starts at ${start.time}`}
             />
-            <InfoRow icon={<MapPinIcon className="h-5 w-5" />} label="Where" title={event.venue} sub={campusInfo(event.campus).name} />
+            {online ? (
+              <InfoRow icon={<GlobeIcon className="h-5 w-5" />} label="Where" title="Online" sub="Registered guests get the meeting link." />
+            ) : (
+              <InfoRow icon={<MapPinIcon className="h-5 w-5" />} label="Where" title={event.venue} sub={campusInfo(event.campus).name} />
+            )}
           </dl>
 
           <div id="tickets" className="mt-8 scroll-mt-24">
@@ -196,6 +226,20 @@ export default async function EventPage({
                 <h2 className="text-xl font-medium text-ink">Tickets</h2>
                 <p className="mt-1">This event was cancelled, so tickets are no longer on sale.</p>
               </div>
+            ) : online ? (
+              isPrivate ? (
+                <div className="card p-5 text-sm text-muted">
+                  <h2 className="text-xl font-medium text-ink">Registration</h2>
+                  <p className="mt-1">Guests register through their invite link. Manage links from the event&apos;s Access page.</p>
+                </div>
+              ) : !approved ? (
+                <div className="card p-5 text-sm text-muted">
+                  <h2 className="text-xl font-medium text-ink">Registration</h2>
+                  <p className="mt-1">Registration opens as soon as an admin approves this event.</p>
+                </div>
+              ) : (
+                <CodeRegistration event={event} organizerName={event.organizer.name} initialCode={accessCode} />
+              )
             ) : approved ? (
               <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} maxPerUser={event.maxPerUser} promo={promo} />
             ) : (
@@ -213,7 +257,9 @@ export default async function EventPage({
         </article>
       </div>
 
-      {approved && !cancelled && !soldOut && <MobileBuyBar targetId="tickets" label={price === 0 ? "Free entry" : `From ${naira(price)}`} />}
+      {approved && !cancelled && !soldOut && !isPrivate && (
+        <MobileBuyBar targetId="tickets" label={isCode ? "Register with your code" : price === 0 ? "Free entry" : `From ${naira(price)}`} />
+      )}
     </div>
   );
 }
@@ -228,5 +274,40 @@ function InfoRow({ icon, label, title, sub }: { icon: React.ReactNode; label: st
         <dd className="text-sm text-muted">{sub}</dd>
       </div>
     </div>
+  );
+}
+
+const CODE_STATE = {
+  cancelled: ["Registration", "This event was cancelled."],
+  ended: ["Registration", "This event has ended."],
+  closed: ["Registration has closed", "The organizer isn't taking new guests any more."],
+  full: ["Registration is full", "Every place has been taken."],
+} as const;
+
+/** A code-only event: enter the code, then register with name and email (no account). */
+function CodeRegistration({
+  event,
+  organizerName,
+  initialCode,
+}: {
+  event: Parameters<typeof registrationState>[0] & { slug: string; ticketTypes: { id: string; name: string; quantity: number; sold: number; held: number }[] };
+  organizerName: string;
+  initialCode: string;
+}) {
+  const state = registrationState(event, event.ticketTypes);
+  if (state !== "open") {
+    return (
+      <div className="card p-5 text-sm text-muted">
+        <h2 className="text-xl font-medium text-ink">{CODE_STATE[state][0]}</h2>
+        <p className="mt-1">{CODE_STATE[state][1]}</p>
+      </div>
+    );
+  }
+  return (
+    <GuestRegisterForm
+      mode={{ kind: "code", slug: event.slug, initialCode }}
+      organizerName={organizerName}
+      ticketTypes={event.ticketTypes.map((t) => ({ id: t.id, name: t.name, left: t.quantity - t.sold - t.held }))}
+    />
   );
 }

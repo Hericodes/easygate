@@ -2,7 +2,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { DEFAULT_EVENT_HOURS, MAX_EVENT_DAYS } from "./format";
 
-export type EventFilters = { q?: string; campus?: string; category?: string; organizerId?: string };
+/** `publicOnly`: leave out code-only events too (the app). Private events are never listed. */
+export type EventFilters = { q?: string; campus?: string; category?: string; organizerId?: string; publicOnly?: boolean };
 
 export const PAGE_SIZE = 24;
 
@@ -20,12 +21,13 @@ export function notEndedWhere(now = Date.now()): Prisma.EventWhereInput {
   };
 }
 
-/** Public events that haven't ended: approved, published, not cancelled. */
+/** Listed events that haven't ended: approved, published, not cancelled, not private. */
 export function upcomingWhere(f: EventFilters): Prisma.EventWhereInput {
   return {
     published: true,
     status: "APPROVED",
     cancelledAt: null,
+    access: f.publicOnly ? "PUBLIC" : { not: "PRIVATE" },
     ...(f.campus ? { campus: f.campus } : {}),
     ...(f.category ? { category: f.category } : {}),
     ...(f.organizerId ? { organizerId: f.organizerId } : {}),

@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 
 async function findEvent(slug: string) {
-  return prisma.event.findFirst({ where: { slug, status: "APPROVED", published: true }, select: { id: true } });
+  return prisma.event.findFirst({ where: { slug, status: "APPROVED", published: true, access: { not: "PRIVATE" } }, select: { id: true } });
 }
 
 /** Save an event to your list. */

@@ -22,8 +22,8 @@ export async function POST(req: Request) {
     if (!user) return jsonError("Log in first", 401);
     await enforce(`promo:${user.id}`, 30, 600, "Too many promo code tries. Wait a few minutes and try again.");
     const { ticketTypeId, quantity, promoCode } = schema.parse(await req.json());
-    const tt = await prisma.ticketType.findUnique({ where: { id: ticketTypeId }, include: { event: { select: { id: true, published: true, status: true } } } });
-    if (!tt || !tt.event.published || tt.event.status !== "APPROVED") return jsonError("Ticket not found", 404);
+    const tt = await prisma.ticketType.findUnique({ where: { id: ticketTypeId }, include: { event: { select: { id: true, published: true, status: true, access: true } } } });
+    if (!tt || !tt.event.published || tt.event.status !== "APPROVED" || tt.event.access !== "PUBLIC") return jsonError("Ticket not found", 404);
     const { promo, price } = await usablePromo({ eventId: tt.event.id, ticketType: tt, quantity, code: promoCode });
     return NextResponse.json({ code: promo.code, label: describeDiscount(promo), ...price });
   } catch (err) {

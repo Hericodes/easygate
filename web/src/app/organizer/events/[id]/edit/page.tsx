@@ -4,6 +4,8 @@ import { hasEnded, toLagosInput } from "@/lib/format";
 import { CAMPUSES } from "@/lib/campus";
 import { isAdmin, publishesWithoutReview } from "@/lib/auth";
 import { isAllFree } from "@/lib/pricing";
+import { prisma } from "@/lib/db";
+import { feePaidKobo } from "@/lib/activation";
 import EmptyState from "@/components/EmptyState";
 import EventForm from "@/components/EventForm";
 import { CalendarIcon, ChevronLeftIcon } from "@/components/icons";
@@ -16,6 +18,11 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
   // Mirrors updateEvent: no fee if already paid, or if the event was free before (and isn't waiting for the fee).
   const feeExempt = Boolean(event.activationPaidAt) || (isAllFree(event.ticketTypes) && event.status !== "UNPAID");
   const locked = event.cancelledAt ? "cancelled" : hasEnded(event) ? "ended" : null;
+  const [paid, guestInfo, guests] = await Promise.all([
+    feePaidKobo(id),
+    prisma.eventGuestInfo.findUnique({ where: { eventId: id } }),
+    prisma.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
+  ]);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -39,6 +46,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
           autoApprove={publishesWithoutReview(user)}
           noFee={isAdmin(user)}
           feeExempt={feeExempt}
+          feePaidKobo={paid}
           initial={{
             id: event.id,
             title: event.title,
@@ -53,6 +61,11 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
             ticketTypes: [...event.ticketTypes]
               .sort((a, b) => a.priceKobo - b.priceKobo)
               .map((t) => ({ id: t.id, name: t.name, priceNaira: t.priceKobo / 100, quantity: t.quantity, taken: t.sold + t.held })),
+            access: event.access as "PUBLIC" | "CODE" | "PRIVATE",
+            linkMode: event.linkMode as "PERSONAL" | "SHARED" | null,
+            meetingUrl: guestInfo?.meetingUrl ?? "",
+            registrationClosesAt: toLagosInput(event.registrationClosesAt),
+            guests,
           }}
           campuses={CAMPUSES.map((c) => ({ code: c.code, name: c.name }))}
         />
