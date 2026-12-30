@@ -3,6 +3,8 @@ import { requireOwnEvent } from "@/lib/organizer";
 import { listGuests } from "@/lib/event-access";
 import EventToolHeader from "@/components/EventToolHeader";
 import GuestsPanel from "@/components/GuestsPanel";
+import GuestEmailsPanel from "@/components/GuestEmailsPanel";
+import { guestEmailSummary } from "@/lib/guest-emails";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,7 @@ export default async function GuestsPage({ params }: { params: Promise<{ id: str
         intro="Everyone who registered. Removing a guest ends their access straight away. Guests never see each other's details."
       />
       <GuestsPanel eventId={id} initial={await listGuests(id)} />
+      <GuestEmailsPanel eventId={id} initial={await guestEmailSummary(id)} />
     </div>
   );
 }

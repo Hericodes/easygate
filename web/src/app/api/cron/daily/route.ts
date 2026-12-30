@@ -6,6 +6,7 @@ import { retryPendingRefunds } from "@/lib/event-manage";
 import { reconcileHubRefunds } from "@/lib/payments";
 import { layout, sendEmail } from "@/lib/email";
 import { dateParts } from "@/lib/format";
+import { deliverGuestEmails, queueReminders } from "@/lib/guest-emails";
 
 export const maxDuration = 60;
 
@@ -37,6 +38,10 @@ export async function GET(req: Request) {
     (await prisma.authToken.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 7 * 864e5) } } })).count,
   );
   await step("reminders", sendTomorrowReminders);
+  // Guests of private and code-only events. The guest-emails job does this every few minutes when a scheduler
+  // calls it; this daily run is the safety net (it looks 36 hours ahead so no day-before reminder is missed).
+  await step("guestReminders", () => queueReminders(new Date(), 36 * 3600e3));
+  await step("guestEmails", () => deliverGuestEmails({ budgetMs: 20e3 }));
   return NextResponse.json(report);
 }
 

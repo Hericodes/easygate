@@ -168,6 +168,7 @@ model Event {
   accessCodes   AccessCode[]
   registrations Registration[]
   materials     EventMaterial[]
+  guestEmails   GuestEmail[]
 
   @@index([startsAt])
   @@index([campus])
@@ -511,6 +512,8 @@ model Registration {
   accessCodeId String?
   accessCode   AccessCode?  @relation(fields: [accessCodeId], references: [id], onDelete: SetNull)
 
+  emails GuestEmail[]
+
   @@unique([eventId, email])
   @@index([email])
   @@index([accessCodeId, status])
@@ -541,4 +544,30 @@ model EventMaterial {
   event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@index([eventId, position])
+}
+
+/// Every email to a guest of a private or code-only event (registered, reminders, new materials, changes,
+/// cancelled). Kept so a failed one is retried, and so the organizer can see any that never went out.
+/// Nothing secret is stored: the email is built again from the registration each time it's sent.
+model GuestEmail {
+  id            String    @id @default(cuid())
+  kind          String // CONFIRMATION | REMINDER_DAY | REMINDER_HOUR | MATERIALS | CHANGED | CANCELLED
+  status        String    @default("PENDING") // PENDING | SENT | FAILED | SKIPPED (no longer needed, e.g. guest removed)
+  attempts      Int       @default(0)
+  lastError     String?
+  nextAttemptAt DateTime  @default(now())
+  claimId       String? // set while one sender is working on it, so two never send the same email
+  dedupeKey     String?   @unique // e.g. one day-before reminder per guest per start time
+  detail        Json? // e.g. what changed
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  eventId        String
+  event          Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrationId String
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([eventId, status])
+  @@index([claimId])
 }

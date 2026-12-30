@@ -11,34 +11,79 @@ const FROM = () => process.env.EMAIL_FROM?.trim() || `${SITE.name} <onboarding@r
 
 export type Email = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
+/** What happened to one email. `error` is short and safe to show the organizer (never the API key). */
+export type SendResult = { ok: true } | { ok: false; error: string };
+
+const RESEND = "https://api.resend.com";
+const headers = () => ({ Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" });
+const body = (email: Email) => ({
+  from: FROM(),
+  to: [email.to],
+  subject: email.subject,
+  html: email.html,
+  text: email.text,
+  ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+});
+
+async function failure(res: Response): Promise<SendResult> {
+  const raw = await res.text().catch(() => "");
+  let message = raw;
+  try {
+    message = (JSON.parse(raw) as { message?: string }).message ?? raw;
+  } catch {}
+  console.error("Email failed", res.status, raw);
+  return { ok: false, error: `Email service said ${res.status}${message ? `: ${message}` : ""}`.slice(0, 200) };
+}
+
+async function sendOne(email: Email): Promise<SendResult> {
+  try {
+    const res = await fetch(`${RESEND}/emails`, { method: "POST", headers: headers(), body: JSON.stringify(body(email)) });
+    return res.ok ? { ok: true } : await failure(res);
+  } catch (err) {
+    console.error("Email failed", err);
+    return { ok: false, error: "Couldn't reach the email service" };
+  }
+}
+
 /** Sends one email. Never throws: a failed email must not break the action that triggered it. */
 export async function sendEmail(email: Email): Promise<boolean> {
   if (!emailEnabled()) {
     console.log(`\n[email to ${email.to}] ${email.subject}\n${email.text}\n`);
     return false;
   }
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: FROM(),
-        to: [email.to],
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-        ...(email.replyTo ? { reply_to: email.replyTo } : {}),
-      }),
-    });
-    if (!res.ok) {
-      console.error("Email failed", res.status, await res.text().catch(() => ""));
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("Email failed", err);
-    return false;
+  return (await sendOne(email)).ok;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Sends up to 100 emails in one request (Resend's batch), one result per email, in order. Never throws.
+ * If the batch is refused as a whole for something other than being busy, they're tried one by one, so one
+ * bad address doesn't stop the rest. Without RESEND_API_KEY they're printed and count as sent.
+ */
+export async function sendEmails(emails: Email[]): Promise<SendResult[]> {
+  if (!emails.length) return [];
+  if (!emailEnabled()) {
+    for (const e of emails) console.log(`\n[email to ${e.to}] ${e.subject}\n${e.text}\n`);
+    return emails.map(() => ({ ok: true }));
   }
+  if (emails.length === 1) return [await sendOne(emails[0])];
+  let res: Response;
+  try {
+    res = await fetch(`${RESEND}/emails/batch`, { method: "POST", headers: headers(), body: JSON.stringify(emails.map(body)) });
+  } catch (err) {
+    console.error("Email batch failed", err);
+    return emails.map(() => ({ ok: false, error: "Couldn't reach the email service" }));
+  }
+  if (res.ok) return emails.map(() => ({ ok: true }));
+  const failed = await failure(res);
+  if (res.status === 429 || res.status >= 500) return emails.map(() => failed);
+  const results: SendResult[] = [];
+  for (const [i, e] of emails.entries()) {
+    if (i) await pause(550); // Resend allows about 2 requests a second
+    results.push(await sendOne(e));
+  }
+  return results;
 }
 
 const esc = (s: string) =>

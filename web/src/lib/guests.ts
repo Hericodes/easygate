@@ -279,30 +279,6 @@ const when = (d: Date) => {
   return `${p.weekday} ${p.day} ${p.month} ${p.year}, ${p.time}`;
 };
 
-/** "You're registered", with the button to the guest page. The meeting link itself is never emailed. */
-export async function sendGuestConfirmation(registrationId: string) {
-  const reg = await prisma.registration.findUnique({
-    where: { id: registrationId },
-    include: { event: { select: { title: true, startsAt: true, organizer: { select: { name: true } } } } },
-  });
-  if (!reg || reg.status !== "CONFIRMED") return false;
-  const { html, text } = layout({
-    heading: `You're registered for ${reg.event.title}`,
-    paragraphs: [
-      `Hi ${reg.name.split(" ")[0]}, your place is confirmed.`,
-      "Your guest page has the meeting link and everything the organizer shares. Keep this email: the button only works for you.",
-    ],
-    details: [
-      ["When", when(reg.event.startsAt)],
-      ["Where", ONLINE_VENUE],
-      ["Organizer", reg.event.organizer.name],
-    ],
-    button: { label: "Open my guest page", href: guestPagePath(reg.id) },
-    footer: `You're getting this because you registered for ${reg.event.title} on Look4Event. Lost this email? Go to look4event.com/guest to get your link again.`,
-  });
-  return sendEmail({ to: reg.email, subject: `You're registered: ${reg.event.title}`, html, text });
-}
-
 /** A personal invite, sent by the organizer. */
 export async function sendInviteEmail(inviteId: string) {
   const invite = await prisma.eventInvite.findUnique({
@@ -323,21 +299,4 @@ export async function sendInviteEmail(inviteId: string) {
   const sent = await sendEmail({ to: invite.email, subject: `Invitation: ${invite.event.title}`, html, text });
   if (sent) await prisma.eventInvite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
   return sent;
-}
-
-/**
- * "Lost your link?": emails the guest links of every event this address is registered for that hasn't ended.
- * Says nothing about whether any exist.
- */
-export async function sendGuestLinks(rawEmail: string) {
-  const email = normalizeEmail(rawEmail);
-  const regs = await prisma.registration.findMany({
-    where: { email, status: "CONFIRMED", event: { status: "APPROVED", published: true, cancelledAt: null, access: { not: "PUBLIC" } } },
-    include: { event: { select: { title: true, startsAt: true, endsAt: true } } },
-    orderBy: { event: { startsAt: "asc" } },
-    take: 20,
-  });
-  const upcoming = regs.filter((r) => !hasEnded(r.event)).slice(0, 10);
-  for (const r of upcoming) await sendGuestConfirmation(r.id);
-  return upcoming.length;
 }

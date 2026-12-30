@@ -14,6 +14,7 @@ import { refundOrder, releaseOrder } from "./tickets";
 import { later } from "./later";
 import { layout, sendEmail } from "./email";
 import { sendEventChanged, sendEventReviewed } from "./notify";
+import { deliverGuestEmails, queueForAllGuests } from "./guest-emails";
 
 /** An event the user may manage: its organizer, or any admin. Throws 404/403 otherwise. */
 export async function loadManagedEvent(eventId: string, user: SessionUser | null) {
@@ -78,6 +79,26 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   if (data.venue !== event.venue) changes.push(`New venue: ${data.venue} (was ${event.venue}).`);
   // A new start time or venue lets people who'd already bought ask for a refund.
   const majorChange = data.startsAt.getTime() !== event.startsAt.getTime() || data.venue !== event.venue;
+
+  // What guests of a private or code-only event are told about (the new meeting link itself is never emailed).
+  const guestChanges: string[] = [];
+  if (online && event.access !== "PUBLIC") {
+    if (data.startsAt.getTime() !== event.startsAt.getTime()) {
+      guestChanges.push(`New start time: ${fmt(data.startsAt)} (Lagos time). It was ${fmt(event.startsAt)}.`);
+    }
+    if (data.endsAt.getTime() !== event.endsAt?.getTime()) guestChanges.push(`It now ends at ${fmt(data.endsAt)}.`);
+    if (data.meetingUrl !== undefined) {
+      const before = (await prisma.eventGuestInfo.findUnique({ where: { eventId }, select: { meetingUrl: true } }))?.meetingUrl ?? null;
+      const after = data.meetingUrl || null;
+      if (after && after !== before) {
+        guestChanges.push(
+          before
+            ? "The meeting link has changed. Use the button below to open your guest page and join with the new link."
+            : "The meeting link is now on your guest page.",
+        );
+      }
+    }
+  }
 
   const keep = new Set(data.ticketTypes.filter((t) => t.id).map((t) => t.id!));
   for (const id of keep) {
@@ -184,6 +205,11 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
     detail: { changes },
   });
   if (changes.length) later(() => sendEventChanged(eventId, changes));
+  if (guestChanges.length) {
+    later(async () => {
+      if (await queueForAllGuests(eventId, "CHANGED", { changes: guestChanges })) await deliverGuestEmails({ eventId });
+    });
+  }
   if (published) later(() => sendEventReviewed(eventId));
   return prisma.event.findUniqueOrThrow({ where: { id: eventId }, include: { ticketTypes: true } });
 }
@@ -251,19 +277,9 @@ async function emailCancellation(eventId: string) {
     });
     await sendEmail({ to: b.user.email, subject: `Cancelled: ${event.title}`, html, text });
   }
-  // Guests of private and code-only events (no accounts, free registration).
-  const guests = await prisma.registration.findMany({ where: { eventId, status: "CONFIRMED" }, select: { email: true, name: true } });
-  for (const g of guests) {
-    const { html, text } = layout({
-      heading: `${event.title} has been cancelled`,
-      paragraphs: [
-        `Hi ${g.name.split(" ")[0]}, sorry: the organizer cancelled ${event.title} (${fmt(event.startsAt)}).`,
-        ...(event.cancelReason ? [`Reason: ${event.cancelReason}`] : []),
-        "You don't need to do anything.",
-      ],
-    });
-    await sendEmail({ to: g.email, subject: `Cancelled: ${event.title}`, html, text });
-  }
+  // Guests of private and code-only events (no accounts, free registration): through the guest email log,
+  // so any that fail are tried again and shown to the organizer.
+  if (await queueForAllGuests(eventId, "CANCELLED")) await deliverGuestEmails({ eventId });
 }
 
 /** Retries refunds the payment hub didn't accept yet (called by the daily job and by admins). */

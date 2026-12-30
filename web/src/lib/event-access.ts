@@ -2,7 +2,8 @@ import { randomInt } from "crypto";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { invitePath, newRowId, tokenHashFor } from "./guest-tokens";
-import { ACCESS_CODE_PATTERN, normalizeAccessCode, normalizeEmail, sendGuestConfirmation, sendInviteEmail } from "./guests";
+import { ACCESS_CODE_PATTERN, normalizeAccessCode, normalizeEmail, sendInviteEmail } from "./guests";
+import { sendGuestConfirmation } from "./guest-emails";
 import { later } from "./later";
 
 /** Organizer tools for private and code-only events: invite links, the shared link, access codes and the guest list. */

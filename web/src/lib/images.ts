@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { del, put } from "@vercel/blob";
 import { prisma } from "./db";
 
@@ -76,13 +77,20 @@ export async function saveImage(userId: string, kind: ImageKind, bytes: Uint8Arr
   let blobUrl: string | null = null;
   if (blobEnabled()) {
     const ext = mimeType.split("/")[1];
-    const blob = await put(`${kind.toLowerCase()}s/${userId}.${ext}`, Buffer.from(bytes), {
-      access: "public",
-      contentType: mimeType,
-      addRandomSuffix: true, // a new address per upload, so caches never show an old picture
-      cacheControlMaxAge: 31536000,
-    });
-    blobUrl = blob.url;
+    try {
+      const blob = await put(`${kind.toLowerCase()}s/${userId}.${ext}`, Buffer.from(bytes), {
+        access: "public",
+        contentType: mimeType,
+        addRandomSuffix: true, // a new address per upload, so caches never show an old picture
+        cacheControlMaxAge: 31536000,
+      });
+      blobUrl = blob.url;
+    } catch (err) {
+      // E.g. BLOB_READ_WRITE_TOKEN points at a private store, or Blob is down. Pictures are small, so keep this
+      // one in the database instead of failing the upload.
+      console.error("Couldn't save the picture to Blob storage, keeping it in the database instead", err);
+      Sentry.captureException(err);
+    }
   }
   const image = await prisma.image.create({
     data: { uploaderId: userId, kind, mimeType, size: bytes.length, data: blobUrl ? null : bytes, blobUrl },

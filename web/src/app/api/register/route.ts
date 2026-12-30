@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleError } from "@/lib/api";
 import { clientIp, enforce } from "@/lib/rate-limit";
-import { registerWithCode, registerWithInvite, sendGuestConfirmation } from "@/lib/guests";
+import { registerWithCode, registerWithInvite } from "@/lib/guests";
+import { sendGuestConfirmation } from "@/lib/guest-emails";
 import { later } from "@/lib/later";
 
 const schema = z

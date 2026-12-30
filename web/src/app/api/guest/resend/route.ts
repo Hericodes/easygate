@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleError } from "@/lib/api";
 import { clientIp, enforce } from "@/lib/rate-limit";
-import { normalizeEmail, sendGuestLinks } from "@/lib/guests";
+import { normalizeEmail } from "@/lib/guests";
+import { sendGuestLinks } from "@/lib/guest-emails";
 import { later } from "@/lib/later";
 
 const schema = z.object({ email: z.string().trim().max(200).email("Enter a valid email address") });
