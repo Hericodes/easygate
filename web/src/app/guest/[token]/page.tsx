@@ -7,6 +7,8 @@ import { siteUrl } from "@/lib/site";
 import GuestEventSummary from "@/components/GuestEventSummary";
 import { GuestMeetingCard } from "@/components/GuestMeetingCard";
 import { CircleCheckIcon } from "@/components/icons";
+import GuestMaterials from "@/components/GuestMaterials";
+import { guestMaterials } from "@/lib/materials";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +29,7 @@ export default async function GuestPage({ params }: { params: Promise<{ token: s
   if (!reg) notFound();
   const event = reg.event;
   const pageUrl = `${siteUrl()}/guest/${token}`;
+  const materials = event.cancelledAt ? [] : await guestMaterials(event);
 
   return (
     <GuestEventSummary
@@ -45,6 +48,7 @@ export default async function GuestPage({ params }: { params: Promise<{ token: s
         calendar={{ google: googleCalendarUrl(event, `Join from your guest page: ${pageUrl}`), ics: `/guest/${token}/calendar` }}
         guest={{ name: reg.name, email: reg.email, ticket: event.ticketTypes.length > 1 ? reg.ticketType.name : null }}
       />
+      <GuestMaterials items={materials} fileHref={(id) => `/guest/${token}/files/${id}`} />
     </GuestEventSummary>
   );
 }

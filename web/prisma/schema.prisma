@@ -167,6 +167,7 @@ model Event {
   invites       EventInvite[]
   accessCodes   AccessCode[]
   registrations Registration[]
+  materials     EventMaterial[]
 
   @@index([startsAt])
   @@index([campus])
@@ -513,4 +514,31 @@ model Registration {
   @@unique([eventId, email])
   @@index([email])
   @@index([accessCodeId, status])
+}
+
+/// Something a private or code-only event's registered guests get on their guest page: a file (kept in private
+/// storage; every download is checked, then gets a link that expires in minutes), a link, or written
+/// instructions. Until it's released, guests see only its title and when it opens.
+model EventMaterial {
+  id        String    @id @default(cuid())
+  kind      String // FILE | LINK | NOTE
+  title     String
+  note      String? // a short line under the title
+  url       String? // LINK
+  text      String? // NOTE: instructions, dress code, what to bring…
+  // FILE: where it is in private storage, and what the guest downloads.
+  filePath  String?
+  fileName  String?
+  fileType  String?
+  fileSize  Int?
+  release   String    @default("NOW") // NOW | AT | AFTER_END
+  releaseAt DateTime? // AT
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, position])
 }

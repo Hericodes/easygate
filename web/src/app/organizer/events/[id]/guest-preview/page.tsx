@@ -7,6 +7,8 @@ import GuestEventSummary from "@/components/GuestEventSummary";
 import { GuestMeetingCard } from "@/components/GuestMeetingCard";
 import EventToolHeader from "@/components/EventToolHeader";
 import { CircleCheckIcon } from "@/components/icons";
+import GuestMaterials from "@/components/GuestMaterials";
+import { guestMaterials } from "@/lib/materials";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,7 @@ export default async function GuestPreviewPage({ params }: { params: Promise<{ i
     prisma.user.findUniqueOrThrow({ where: { id: event.organizerId }, select: { name: true, avatarUrl: true } }),
     prisma.eventGuestInfo.findUnique({ where: { eventId: id } }),
   ]);
+  const materials = await guestMaterials(event);
 
   return (
     <div className="space-y-6">
@@ -26,7 +29,7 @@ export default async function GuestPreviewPage({ params }: { params: Promise<{ i
         eventId={id}
         eventTitle={event.title}
         title="Preview guest page"
-        intro="This is what guests see after they register. Each guest has their own private link, sent to their email."
+        intro="This is what guests see right now after they register. Items you've scheduled show as locked until their time. Each guest has their own private link, sent to their email."
       />
       <div className="rounded-3xl border-2 border-dashed border-line p-4 sm:p-6">
         <GuestEventSummary
@@ -45,6 +48,7 @@ export default async function GuestPreviewPage({ params }: { params: Promise<{ i
             calendar={{ google: googleCalendarUrl(event, "Join from your guest page."), ics: "#" }}
             guest={{ name: user.name, email: user.email, ticket: null }}
           />
+          <GuestMaterials items={materials} fileHref={(mid) => `/api/organizer/events/${id}/materials/${mid}/file`} />
         </GuestEventSummary>
       </div>
     </div>

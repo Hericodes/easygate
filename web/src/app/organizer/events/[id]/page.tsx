@@ -20,6 +20,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   EyeIcon,
+  FileTextIcon,
   GlobeIcon,
   KeyIcon,
   LinkIcon,
@@ -50,14 +51,15 @@ export default async function ManageEventPage({
   const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
   const liveAfterFee = publishesWithoutReview(owner);
   const online = event.access !== "PUBLIC";
-  const [guestCount, invitesOut, accessCodes, feeAlreadyPaid] = online
+  const [guestCount, invitesOut, accessCodes, feeAlreadyPaid, materialCount] = online
     ? await Promise.all([
         prisma.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
         prisma.eventInvite.count({ where: { eventId: id, kind: "PERSONAL", status: "ACTIVE" } }),
         prisma.accessCode.count({ where: { eventId: id, active: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
         feePaidKobo(id),
+        prisma.eventMaterial.count({ where: { eventId: id } }),
       ])
-    : [0, 0, 0, await feePaidKobo(id)];
+    : [0, 0, 0, await feePaidKobo(id), 0];
   // What the organizer still has to pay before the event goes to review (N500 public, by guest limit online).
   const feeDue = Math.max(0, hostingFeeKobo(event.access, event.ticketTypes) - feeAlreadyPaid);
   const [ticketCount, checkedIn, paid, refunds, days, staffCount, linkCount, fromLinks, activeCodes] = await Promise.all([
@@ -178,6 +180,7 @@ export default async function ManageEventPage({
           limit={guestLimit(event.ticketTypes)}
           invitesOut={invitesOut}
           activeCodes={accessCodes}
+          materials={materialCount}
           registration={registrationState(event, event.ticketTypes)}
           closesAt={event.registrationClosesAt}
         />
@@ -286,6 +289,7 @@ function OnlineTools({
   limit,
   invitesOut,
   activeCodes,
+  materials,
   registration,
   closesAt,
 }: {
@@ -297,6 +301,7 @@ function OnlineTools({
   limit: number;
   invitesOut: number;
   activeCodes: number;
+  materials: number;
   registration: keyof typeof REGISTRATION_LABEL;
   closesAt: Date | null;
 }) {
@@ -340,6 +345,12 @@ function OnlineTools({
             summary={accessSummary}
           />
         )}
+        <ToolCard
+          href={tool("materials")}
+          icon={<FileTextIcon className="h-5 w-5" />}
+          title="Guest materials"
+          summary={materials ? `${materials} ${materials === 1 ? "item" : "items"} · slides, links, instructions` : "Share slides, links and instructions"}
+        />
         <ToolCard href={tool("guest-preview")} icon={<EyeIcon className="h-5 w-5" />} title="Preview guest page" summary="See what registered guests see" />
         {open && <ToolCard href={tool("settings")} icon={<SettingsIcon className="h-5 w-5" />} title="Edit or cancel" summary="Change details, or call the event off" />}
       </section>
