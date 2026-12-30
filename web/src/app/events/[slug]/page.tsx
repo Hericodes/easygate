@@ -18,6 +18,8 @@ import FollowButton from "@/components/FollowButton";
 import { campusInfo } from "@/lib/campus";
 import TicketOptions from "@/components/TicketOptions";
 import GuestRegisterForm, { type GuestAccount } from "@/components/GuestRegisterForm";
+import FindMyTicket from "@/components/FindMyTicket";
+import { findForAccount } from "@/lib/find-ticket";
 import { registrationState } from "@/lib/guests";
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, GlobeIcon, KeyIcon, LockIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
@@ -254,6 +256,10 @@ export default async function EventPage({
               </div>
             )}
           </div>
+
+          {approved && !isPrivate && (
+            <FindMyTicket slug={event.slug} online={isCode} loggedIn={Boolean(user)} mine={user ? await findForAccount(event.id, user) : null} />
+          )}
 
           <section className="mt-10">
             <h2 className="text-2xl font-medium">About this event</h2>

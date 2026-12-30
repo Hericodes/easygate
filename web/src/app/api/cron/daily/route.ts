@@ -37,6 +37,9 @@ export async function GET(req: Request) {
   await step("oldLinksCleared", async () =>
     (await prisma.authToken.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 7 * 864e5) } } })).count,
   );
+  await step("ticketLookupsCleared", async () =>
+    (await prisma.ticketLookup.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 864e5) } } })).count,
+  );
   await step("reminders", sendTomorrowReminders);
   // Guests of private and code-only events. The guest-emails job does this every few minutes when a scheduler
   // calls it; this daily run is the safety net (it looks 36 hours ahead so no day-before reminder is missed).

@@ -172,6 +172,7 @@ model Event {
   registrations Registration[]
   materials     EventMaterial[]
   guestEmails   GuestEmail[]
+  ticketLookups TicketLookup[]
 
   @@index([startsAt])
   @@index([campus])
@@ -578,4 +579,23 @@ model GuestEmail {
   @@index([status, nextAttemptAt])
   @@index([eventId, status])
   @@index([claimId])
+}
+
+/// "Find my ticket" on an event page: a 6-digit code emailed to someone who has tickets (or a registration)
+/// for the event, so they can see them there without logging in. Only a hash of the code is kept; it expires
+/// after 10 minutes, works once, and stops working after a few wrong tries.
+model TicketLookup {
+  id        String    @id @default(cuid())
+  email     String // lower case
+  codeHash  String
+  tries     Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId, email])
+  @@index([expiresAt])
 }
