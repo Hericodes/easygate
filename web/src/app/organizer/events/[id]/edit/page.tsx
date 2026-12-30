@@ -65,6 +65,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
             linkMode: event.linkMode as "PERSONAL" | "SHARED" | null,
             meetingUrl: guestInfo?.meetingUrl ?? "",
             registrationClosesAt: toLagosInput(event.registrationClosesAt),
+            guestsNeedAccount: event.guestsNeedAccount,
             guests,
           }}
           campuses={CAMPUSES.map((c) => ({ code: c.code, name: c.name }))}

@@ -17,7 +17,7 @@ import SaveButton from "@/components/SaveButton";
 import FollowButton from "@/components/FollowButton";
 import { campusInfo } from "@/lib/campus";
 import TicketOptions from "@/components/TicketOptions";
-import GuestRegisterForm from "@/components/GuestRegisterForm";
+import GuestRegisterForm, { type GuestAccount } from "@/components/GuestRegisterForm";
 import { registrationState } from "@/lib/guests";
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, GlobeIcon, KeyIcon, LockIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
@@ -238,7 +238,12 @@ export default async function EventPage({
                   <p className="mt-1">Registration opens as soon as an admin approves this event.</p>
                 </div>
               ) : (
-                <CodeRegistration event={event} organizerName={event.organizer.name} initialCode={accessCode} />
+                <CodeRegistration
+                  event={event}
+                  organizerName={event.organizer.name}
+                  initialCode={accessCode}
+                  account={user ? { name: user.name, email: user.email, verified: Boolean(user.emailVerifiedAt) } : null}
+                />
               )
             ) : approved ? (
               <TicketOptions slug={event.slug} ticketTypes={event.ticketTypes} loggedIn={Boolean(user)} maxPerUser={event.maxPerUser} promo={promo} />
@@ -289,10 +294,16 @@ function CodeRegistration({
   event,
   organizerName,
   initialCode,
+  account,
 }: {
-  event: Parameters<typeof registrationState>[0] & { slug: string; ticketTypes: { id: string; name: string; quantity: number; sold: number; held: number }[] };
+  event: Parameters<typeof registrationState>[0] & {
+    slug: string;
+    guestsNeedAccount: boolean;
+    ticketTypes: { id: string; name: string; quantity: number; sold: number; held: number }[];
+  };
   organizerName: string;
   initialCode: string;
+  account: GuestAccount | null;
 }) {
   const state = registrationState(event, event.ticketTypes);
   if (state !== "open") {
@@ -307,6 +318,9 @@ function CodeRegistration({
     <GuestRegisterForm
       mode={{ kind: "code", slug: event.slug, initialCode }}
       organizerName={organizerName}
+      account={account}
+      needsAccount={event.guestsNeedAccount}
+      returnTo={`/events/${event.slug}`}
       ticketTypes={event.ticketTypes.map((t) => ({ id: t.id, name: t.name, left: t.quantity - t.sold - t.held }))}
     />
   );

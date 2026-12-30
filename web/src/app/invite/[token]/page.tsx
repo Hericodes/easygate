@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { inviteByToken, registrationState } from "@/lib/guests";
+import { inviteByToken, normalizeEmail, registrationState } from "@/lib/guests";
+import { prisma } from "@/lib/db";
+import { guestPagePath } from "@/lib/guest-tokens";
 import GuestEventSummary, { GuestStateCard } from "@/components/GuestEventSummary";
 import GuestRegisterForm from "@/components/GuestRegisterForm";
 import { LockIcon } from "@/components/icons";
 import Link from "next/link";
+import { getCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +31,19 @@ const STATE = {
  */
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const invite = await inviteByToken(token);
+  const [invite, user] = await Promise.all([inviteByToken(token), getCurrentUser()]);
   if (!invite) notFound();
   const event = invite.event;
   const state = registrationState(event, event.ticketTypes);
   const used = invite.kind === "PERSONAL" && invite.status === "USED";
+  // Logged in with the verified email that registered: straight to their guest page.
+  const mine =
+    used && user?.emailVerifiedAt
+      ? await prisma.registration.findFirst({
+          where: { inviteId: invite.id, status: "CONFIRMED", email: normalizeEmail(user.email) },
+          select: { id: true },
+        })
+      : null;
 
   return (
     <GuestEventSummary
@@ -43,7 +54,11 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         </p>
       }
     >
-      {used ? (
+      {mine ? (
+        <GuestStateCard title="You're registered" text="Everything for this event is on your guest page.">
+          <Link href={guestPagePath(mine.id)} className="btn-primary mt-4">Open my guest page</Link>
+        </GuestStateCard>
+      ) : used ? (
         <GuestStateCard title="You've registered with this link" text="Your guest link is in your email. Lost it? We can send it again.">
           <Link href="/guest" className="btn-ghost mt-4">Send my guest link</Link>
         </GuestStateCard>
@@ -54,6 +69,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           mode={{ kind: "invite", token }}
           organizerName={event.organizer.name}
           defaultEmail={invite.email ?? ""}
+          account={user ? { name: user.name, email: user.email, verified: Boolean(user.emailVerifiedAt) } : null}
+          needsAccount={event.guestsNeedAccount}
+          returnTo={`/invite/${token}`}
           ticketTypes={event.ticketTypes.map((t) => ({ id: t.id, name: t.name, left: t.quantity - t.sold - t.held }))}
         />
       )}

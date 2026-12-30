@@ -38,6 +38,8 @@ export type EventFormInitial = {
   meetingUrl: string;
   /** Lagos time, like startsAt; "" for none. */
   registrationClosesAt: string;
+  /** Private and code-only events: guests must log in to register. */
+  guestsNeedAccount: boolean;
   /** Guests registered so far (private and code-only events). */
   guests: number;
 };
@@ -103,6 +105,7 @@ export default function EventForm({
   const runs = howLong(startsAt, endsAt);
   const [access, setAccess] = useState<Access>(initial?.access ?? "PUBLIC");
   const [linkMode, setLinkMode] = useState<LinkMode>(initial?.linkMode ?? "PERSONAL");
+  const [needAccount, setNeedAccount] = useState(initial?.guestsNeedAccount ?? false);
   const online = access !== "PUBLIC";
   // Private and code-only events have one free "Guest" ticket type; its quantity is the guest limit.
   const [guestLimit, setGuestLimit] = useState(String(initial?.access && initial.access !== "PUBLIC" ? (initial.ticketTypes[0]?.quantity ?? 50) : 50));
@@ -160,6 +163,7 @@ export default function EventForm({
         venue: online ? "" : f.venue,
         meetingUrl: online ? (f.meetingUrl ?? "") : null,
         registrationClosesAt: online ? (fromLagosInput(f.registrationClosesAt ?? "") ?? null) : null,
+        guestsNeedAccount: online ? needAccount : false,
       }),
     });
     const body = await res.json();
@@ -278,6 +282,17 @@ export default function EventForm({
               />
               <p className="mt-1 text-xs text-muted">Nigerian time. Leave empty to take guests until the event ends.</p>
             </div>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl bg-page p-4 text-sm ring-1 ring-line sm:col-span-2">
+              <input type="checkbox" className="mt-1" checked={needAccount} onChange={(e) => setNeedAccount(e.target.checked)} />
+              <span>
+                <span className="font-semibold">Guests must log in to register</span>
+                <span className="block text-xs text-muted">
+                  They&apos;ll need a free Look4Event account with a confirmed email, so you know each email is really theirs. Leave it off
+                  to let people register with just their name and email (easier, and more people sign up). Logged-in guests register
+                  in one tap either way.
+                </span>
+              </span>
+            </label>
           </div>
         )}
       </section>

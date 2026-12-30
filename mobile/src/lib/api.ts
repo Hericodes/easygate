@@ -13,6 +13,7 @@ import type {
   OrderStatusResponse,
   SavedResponse,
   ScanEvent,
+  GuestEvent,
   Ticket,
   User,
 } from "./types";
@@ -130,7 +131,7 @@ export const api = {
     request<OrderQuote>("/api/orders/quote", { method: "POST", body: { ticketTypeId, quantity, promoCode } }),
   order: (reference: string) => request<OrderStatusResponse>(`/api/orders/${encodeURIComponent(reference)}`),
   orders: () => request<OrderHistory>("/api/orders"),
-  tickets: () => request<{ tickets: Ticket[] }>("/api/tickets"),
+  tickets: () => request<{ tickets: Ticket[]; guestEvents?: GuestEvent[] }>("/api/tickets"),
   transferTicket: (code: string, email: string) =>
     request<{ to: string }>(`/api/tickets/${encodeURIComponent(code)}/transfer`, { method: "POST", body: { email } }),
 

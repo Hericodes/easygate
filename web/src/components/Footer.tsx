@@ -16,7 +16,7 @@ export default function Footer() {
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5">
           <Link href="/events" className="py-2 transition-colors hover:text-ink">Explore events</Link>
           <Link href="/tickets" className="py-2 transition-colors hover:text-ink">My tickets</Link>
-          <Link href="/guest" className="py-2 transition-colors hover:text-ink">Find my guest page</Link>
+          <Link href="/guest" className="py-2 transition-colors hover:text-ink">Find my events</Link>
           <Link href="/organizers/apply" className="py-2 transition-colors hover:text-ink">Host an event</Link>
           <Link href="/about" className="py-2 transition-colors hover:text-ink">About</Link>
           <Link href="/help" className="py-2 transition-colors hover:text-ink">Help</Link>

@@ -70,6 +70,7 @@ export async function POST(req: Request) {
         access: data.access,
         linkMode: data.access === "PRIVATE" ? (data.linkMode ?? "PERSONAL") : null,
         registrationClosesAt: online ? (data.registrationClosesAt ?? null) : null,
+        guestsNeedAccount: online ? Boolean(data.guestsNeedAccount) : false,
         ...(online ? { guestInfo: { create: { meetingUrl: data.meetingUrl || null } } } : {}),
         organizerId: user.id,
         status: needsActivation ? "UNPAID" : live ? "APPROVED" : "PENDING",

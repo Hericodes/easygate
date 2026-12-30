@@ -38,6 +38,7 @@ export const eventInput = z.object({
     .refine((v) => v === "" || /^https:\/\/[^\s]+\.[^\s]+$/i.test(v), "Paste the full meeting link, starting with https://")
     .optional()
     .nullable(),
+  guestsNeedAccount: z.boolean().optional(),
   registrationClosesAt: z.preprocess((v) => (v === null || v === "" ? null : v), z.coerce.date().nullable().optional()),
 }).superRefine((d, ctx) => {
   if (d.access === "PUBLIC" && d.venue.length < 2) ctx.addIssue({ code: "custom", path: ["venue"], message: "Enter the venue" });

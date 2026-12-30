@@ -50,6 +50,7 @@ model User {
   supportRequests  SupportRequest[]
   transfersSent    TicketTransfer[]       @relation("TransferFrom")
   transfersGot     TicketTransfer[]       @relation("TransferTo")
+  registrations    Registration[]
 }
 
 // One-time links we email: confirming an email address, or resetting a password.
@@ -150,6 +151,8 @@ model Event {
   // PRIVATE only: PERSONAL (one link per guest) or SHARED (one link for a group).
   linkMode             String?
   registrationClosesAt DateTime?
+  // Private and code-only events: true if guests must log in (with a verified email) to register.
+  guestsNeedAccount    Boolean   @default(false)
   createdAt            DateTime  @default(now())
 
   organizerId String
@@ -511,12 +514,17 @@ model Registration {
   invite       EventInvite? @relation(fields: [inviteId], references: [id], onDelete: SetNull)
   accessCodeId String?
   accessCode   AccessCode?  @relation(fields: [accessCodeId], references: [id], onDelete: SetNull)
+  // The account it belongs to: set when a logged-in user registers. Registrations made without logging in
+  // also show for an account whose verified email matches.
+  userId       String?
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   emails GuestEmail[]
 
   @@unique([eventId, email])
   @@index([email])
   @@index([accessCodeId, status])
+  @@index([userId])
 }
 
 /// Something a private or code-only event's registered guests get on their guest page: a file (kept in private

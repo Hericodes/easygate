@@ -84,19 +84,37 @@ export async function sendGuestEmailNow(registrationId: string, kind: GuestEmail
 export const sendGuestConfirmation = (registrationId: string) => sendGuestEmailNow(registrationId, "CONFIRMATION");
 
 /**
- * "Lost your link?": emails the guest page link of every event this address is registered for that hasn't
- * ended. Says nothing about whether any exist.
+ * "Lost your link?": one email listing the guest page of every event this address is registered for that
+ * hasn't ended. The links go only to the inbox, never on screen, and the page says the same thing whether or
+ * not any exist, so typing someone else's email reveals nothing.
  */
 export async function sendGuestLinks(rawEmail: string) {
   const email = normalizeEmail(rawEmail);
   const regs = await prisma.registration.findMany({
     where: { email, status: "CONFIRMED", event: { status: "APPROVED", published: true, cancelledAt: null, access: { not: "PUBLIC" } } },
-    include: { event: { select: { startsAt: true, endsAt: true } } },
+    include: { event: { select: { title: true, startsAt: true, endsAt: true, organizer: { select: { name: true } } } } },
     orderBy: { event: { startsAt: "asc" } },
-    take: 20,
+    take: 40,
   });
-  const upcoming = regs.filter((r) => !hasEnded(r.event)).slice(0, 10);
-  for (const r of upcoming) await sendGuestConfirmation(r.id);
+  const upcoming = regs.filter((r) => !hasEnded(r.event)).slice(0, 20);
+  if (!upcoming.length) return 0;
+  const many = upcoming.length > 1;
+  const { html, text } = layout({
+    heading: many ? "Your events on Look4Event" : `Your guest link for ${upcoming[0].event.title}`,
+    paragraphs: [
+      many
+        ? `Here are the ${upcoming.length} online events you're registered for. Each link opens your guest page, with the meeting link and everything the organizer shares.`
+        : "This opens your guest page, with the meeting link and everything the organizer shares.",
+      "These links only work for you. Please don't forward this email.",
+    ],
+    links: upcoming.map((r) => ({
+      label: r.event.title,
+      note: `${when(r.event.startsAt)} (Lagos time) · by ${r.event.organizer.name}`,
+      href: guestPagePath(r.id),
+    })),
+    footer: "Someone (hopefully you) asked for these links on look4event.com/guest. Didn't ask? You can ignore this email.",
+  });
+  await sendEmails([{ to: email, subject: many ? "Your Look4Event guest links" : `Your guest link: ${upcoming[0].event.title}`, html, text }]);
   return upcoming.length;
 }
 

@@ -142,3 +142,15 @@ export type GuestList = {
   tickets: { h: string; holder: string; type: string; checkedInAt: string | null; void: boolean }[];
   moved: string[];
 };
+
+/** A private or code-only (online) event you're registered for. It opens your guest page in the browser. */
+export type GuestEvent = {
+  registrationId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  organizerName: string;
+  cancelled: boolean;
+  ended: boolean;
+  guestUrl: string;
+};

@@ -34,7 +34,7 @@ export default function GuestResendForm() {
         </span>
         <h2 className="mt-3 text-xl font-medium">Check your email</h2>
         <p className="mt-1 text-sm text-muted">
-          If <span className="font-semibold text-ink">{email}</span> is registered for an upcoming event, its guest link is on the way. Check your spam folder too.
+          If <span className="font-semibold text-ink">{email}</span> is registered for any upcoming events, an email with their links is on the way. Check your spam folder too.
         </p>
       </div>
     );
@@ -44,7 +44,7 @@ export default function GuestResendForm() {
       <label className="label" htmlFor="resend-email">The email you registered with</label>
       <input id="resend-email" type="email" required maxLength={200} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="input" />
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
-      <button disabled={busy} className="btn-primary w-full py-3">{busy ? "Sending…" : "Send my guest link"}</button>
+      <button disabled={busy} className="btn-primary w-full py-3">{busy ? "Sending…" : "Email me my events"}</button>
     </form>
   );
 }

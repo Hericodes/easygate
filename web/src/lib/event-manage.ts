@@ -175,6 +175,8 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
         access: access,
         linkMode: access === "PRIVATE" ? (data.linkMode ?? event.linkMode ?? "PERSONAL") : null,
         registrationClosesAt: online ? (data.registrationClosesAt ?? null) : null,
+        // Left out of the request: keep it as it is.
+        guestsNeedAccount: online ? (data.guestsNeedAccount ?? event.guestsNeedAccount) : false,
         ...(majorChange ? { majorChangeAt: new Date() } : {}),
         ...(needsFee
           ? { status: "UNPAID" } // hidden until the free-event fee is paid

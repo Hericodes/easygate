@@ -1,13 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { Link, useFocusEffect, useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useCallback, useRef } from "react";
 import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
 import { Badge, Button, EmptyState, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { dateParts, eventDate, timeOnly } from "../../lib/format";
 import { loadTickets, STATUS_LABEL, ticketStatus } from "../../lib/tickets";
-import type { Ticket } from "../../lib/types";
+import type { GuestEvent, Ticket } from "../../lib/types";
 import { colors, fonts, radius, space } from "../../theme";
 
 export default function TicketsScreen() {
@@ -29,9 +30,15 @@ export default function TicketsScreen() {
   if (loading) return <Loading />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
 
-  const tickets = data?.tickets ?? [];
-  const upcoming = tickets.filter((t) => ticketStatus(t) === "valid");
-  const past = tickets.filter((t) => ticketStatus(t) !== "valid").reverse();
+  // Tickets and online events you're registered for, in one list by date.
+  type Item = { kind: "ticket"; key: string; at: string; ticket: Ticket } | { kind: "guest"; key: string; at: string; event: GuestEvent };
+  const items: Item[] = [
+    ...(data?.tickets ?? []).map((t) => ({ kind: "ticket" as const, key: t.id, at: t.event.startsAt, ticket: t })),
+    ...(data?.guestEvents ?? []).map((g) => ({ kind: "guest" as const, key: g.registrationId, at: g.startsAt, event: g })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const live = (i: Item) => (i.kind === "ticket" ? ticketStatus(i.ticket) === "valid" : !i.event.ended && !i.event.cancelled);
+  const upcoming = items.filter(live);
+  const past = items.filter((i) => !live(i)).reverse();
   const sections = [
     ...(upcoming.length ? [{ title: "Upcoming", data: upcoming }] : []),
     ...(past.length ? [{ title: "Past and used", data: past }] : []),
@@ -40,13 +47,13 @@ export default function TicketsScreen() {
   return (
     <SectionList
       sections={sections}
-      keyExtractor={(t) => t.id}
+      keyExtractor={(i) => i.key}
       contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl, flexGrow: 1 }}
       contentInsetAdjustmentBehavior="automatic"
       stickySectionHeadersEnabled={false}
       ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
       renderSectionHeader={({ section }) => <SectionTitle style={{ marginTop: space.lg }}>{section.title}</SectionTitle>}
-      renderItem={({ item }) => <TicketRow ticket={item} />}
+      renderItem={({ item }) => (item.kind === "ticket" ? <TicketRow ticket={item.ticket} /> : <GuestEventRow event={item.event} />)}
       ListHeaderComponent={
         <View style={{ gap: space.md }}>
           {data?.offline ? (
@@ -66,7 +73,7 @@ export default function TicketsScreen() {
       ListEmptyComponent={
         <EmptyState
           title="No tickets yet"
-          body="Tickets you get show up here, with a QR code to show at the door."
+          body="Tickets you get show up here, with a QR code to show at the door. Online events you register for show up here too."
           action={<Button title="Find an event" onPress={() => router.navigate("/")} />}
         />
       }
@@ -102,6 +109,40 @@ function TicketRow({ ticket }: { ticket: Ticket }) {
         {status === "valid" ? <Image source={{ uri: ticket.qr }} style={styles.qr} /> : null}
       </Pressable>
     </Link>
+  );
+}
+
+/** An online event you're registered for: opens your guest page (meeting link, materials) in the browser. */
+function GuestEventRow({ event }: { event: GuestEvent }) {
+  const p = dateParts(event.startsAt);
+  const over = event.ended || event.cancelled;
+  return (
+    <Pressable
+      style={[styles.row, over && { opacity: 0.75 }]}
+      accessibilityRole="link"
+      onPress={() => void WebBrowser.openBrowserAsync(event.guestUrl, { dismissButtonStyle: "close" })}
+    >
+      <View style={styles.date}>
+        <Text style={styles.month}>{p.month}</Text>
+        <Text style={styles.day}>{p.day}</Text>
+      </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Title size={17} numberOfLines={2}>
+          {event.title}
+        </Title>
+        <Muted numberOfLines={1} style={{ fontSize: 13 }}>
+          {p.weekday} {timeOnly(event.startsAt)} · Online · {event.organizerName}
+        </Muted>
+        <View style={{ flexDirection: "row", gap: 6, alignItems: "center", marginTop: 2 }}>
+          <Badge
+            label={event.cancelled ? "Cancelled" : event.ended ? "Event ended" : "Registered"}
+            tone={event.cancelled ? "danger" : event.ended ? "info" : "success"}
+          />
+          <Muted style={{ fontSize: 13 }}>Open guest page</Muted>
+        </View>
+      </View>
+      <Ionicons name="videocam-outline" size={24} color={colors.brand} />
+    </Pressable>
   );
 }
 

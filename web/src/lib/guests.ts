@@ -174,6 +174,8 @@ export type RegisterInput = {
   code?: string | null;
   /** The caller's IP address, for the wrong-code limit. */
   visitor: string;
+  /** The logged-in account registering (name and email come from it), if any. */
+  account?: { userId: string; verified: boolean } | null;
 };
 
 /**
@@ -210,8 +212,23 @@ async function registerFor(eventId: string, input: RegisterInput & { inviteId: s
       const event = await tx.event.findUniqueOrThrow({ where: { id: eventId }, include: { ticketTypes: true } });
       if (!visibleToGuests(event)) throw new NotAvailableError();
 
-      const existing = await tx.registration.findUnique({ where: { eventId_email: { eventId, email } }, select: { id: true, status: true } });
-      if (existing) return { kind: "already", registrationId: existing.status === "CONFIRMED" ? existing.id : null } as const;
+      if (event.guestsNeedAccount && !input.account?.verified) {
+        throw new UserError(
+          input.account
+            ? "This event needs a verified email. Open the link we emailed you when you signed up, then try again."
+            : "Log in to register for this event.",
+          401,
+        );
+      }
+
+      const existing = await tx.registration.findUnique({ where: { eventId_email: { eventId, email } }, select: { id: true, status: true, userId: true } });
+      if (existing) {
+        // The owner of this email, logged in: the registration is theirs, so it shows in their tickets from now on.
+        if (input.account?.verified && !existing.userId) {
+          await tx.registration.update({ where: { id: existing.id }, data: { userId: input.account.userId } });
+        }
+        return { kind: "already", registrationId: existing.status === "CONFIRMED" ? existing.id : null } as const;
+      }
 
       const state = registrationState(event, event.ticketTypes);
       if (state !== "open") throw new UserError(STATE_MESSAGE[state], 409);
@@ -256,6 +273,7 @@ async function registerFor(eventId: string, input: RegisterInput & { inviteId: s
           ticketTypeId: ticketType.id,
           inviteId: input.inviteId,
           accessCodeId,
+          userId: input.account?.userId ?? null,
         },
       });
       return { kind: "registered", registrationId: id, guestPath: guestPagePath(id) } as const;
@@ -299,4 +317,63 @@ export async function sendInviteEmail(inviteId: string) {
   const sent = await sendEmail({ to: invite.email, subject: `Invitation: ${invite.event.title}`, html, text });
   if (sent) await prisma.eventInvite.update({ where: { id: invite.id }, data: { sentAt: new Date() } });
   return sent;
+}
+
+// ---------- For logged-in users ----------
+
+export type AccountGuestEvent = {
+  registrationId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  organizerName: string;
+  imageUrl: string | null;
+  category: string;
+  cancelled: boolean;
+  ended: boolean;
+  /** The guest page (same-site path). */
+  guestPath: string;
+};
+
+/**
+ * The private and code-only events this account is registered for: ones registered while logged in, and (once
+ * the account's email is verified) ones registered with that email without logging in. An unverified email
+ * never shows anyone's registrations, so signing up with someone else's email reveals nothing.
+ */
+export async function accountGuestEvents(user: { id: string; email: string; emailVerifiedAt: Date | null }): Promise<AccountGuestEvent[]> {
+  const regs = await prisma.registration.findMany({
+    where: {
+      status: "CONFIRMED",
+      event: { access: { not: "PUBLIC" }, status: "APPROVED" },
+      OR: [{ userId: user.id }, ...(user.emailVerifiedAt ? [{ email: normalizeEmail(user.email) }] : [])],
+    },
+    select: {
+      id: true,
+      event: {
+        select: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          cancelledAt: true,
+          imageUrl: true,
+          category: true,
+          organizer: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: { event: { startsAt: "asc" } },
+    take: 200,
+  });
+  return regs.map((r) => ({
+    registrationId: r.id,
+    title: r.event.title,
+    startsAt: r.event.startsAt.toISOString(),
+    endsAt: r.event.endsAt?.toISOString() ?? null,
+    organizerName: r.event.organizer.name,
+    imageUrl: r.event.imageUrl,
+    category: r.event.category,
+    cancelled: Boolean(r.event.cancelledAt),
+    ended: hasEnded(r.event),
+    guestPath: guestPagePath(r.id),
+  }));
 }

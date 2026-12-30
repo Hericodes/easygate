@@ -6,6 +6,8 @@ import { hasEnded } from "@/lib/format";
 import Confetti from "@/components/Confetti";
 import EmptyState from "@/components/EmptyState";
 import TicketCard from "@/components/TicketCard";
+import GuestEventCard from "@/components/GuestEventCard";
+import { accountGuestEvents, type AccountGuestEvent } from "@/lib/guests";
 import TicketTabs from "@/components/TicketTabs";
 import { PartyIcon, TicketIcon } from "@/components/icons";
 
@@ -41,9 +43,17 @@ export default async function TicketsPage({
     },
     orderBy: { event: { startsAt: "asc" } },
   });
-  // Refunded tickets move to Past, so Upcoming only shows tickets that work at the gate.
-  const upcoming = tickets.filter((t) => !hasEnded(t.event) && !t.voidedAt);
-  const past = tickets.filter((t) => hasEnded(t.event) || t.voidedAt).reverse();
+  const guestEvents = await accountGuestEvents(user);
+  // One list, by date: tickets and the private or code-only events you're registered for.
+  type Item = { kind: "ticket"; at: number; ticket: (typeof tickets)[number] } | { kind: "guest"; at: number; item: AccountGuestEvent };
+  const items: Item[] = [
+    ...tickets.map((t) => ({ kind: "ticket" as const, at: t.event.startsAt.getTime(), ticket: t })),
+    ...guestEvents.map((g) => ({ kind: "guest" as const, at: new Date(g.startsAt).getTime(), item: g })),
+  ].sort((a, b) => a.at - b.at);
+  // Refunded tickets and cancelled events move to Past, so Upcoming only shows what still works.
+  const isPast = (i: Item) => (i.kind === "ticket" ? hasEnded(i.ticket.event) || Boolean(i.ticket.voidedAt) : i.item.ended || i.item.cancelled);
+  const upcoming = items.filter((i) => !isPast(i));
+  const past = items.filter(isPast).reverse();
   const showPast = view === "past";
   const list = showPast ? past : upcoming;
   const success = Boolean(ref && !error);
@@ -55,7 +65,9 @@ export default async function TicketsPage({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold sm:text-3xl">My Tickets</h1>
-          <p className="mt-1 text-sm text-muted">Show the QR code at the gate. Each ticket can be scanned once.</p>
+          <p className="mt-1 text-sm text-muted">
+            Show the QR code at the gate. Each ticket can be scanned once. Online events open your guest page.
+          </p>
         </div>
         <TicketTabs active={showPast ? "past" : "upcoming"} counts={{ upcoming: upcoming.length, past: past.length }} />
       </div>
@@ -78,6 +90,13 @@ export default async function TicketsPage({
         </div>
       )}
 
+      {!user.emailVerifiedAt && (
+        <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Registered for an online event without logging in? It shows here once you verify your email: open the link we
+          emailed you when you signed up.
+        </p>
+      )}
+
       {list.length === 0 ? (
         <EmptyState
           icon={<TicketIcon className="h-7 w-7" />}
@@ -94,9 +113,13 @@ export default async function TicketsPage({
         </EmptyState>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {list.map((t, i) => (
-            <TicketCard key={t.id} ticket={t} index={i} />
-          ))}
+          {list.map((x, i) =>
+            x.kind === "ticket" ? (
+              <TicketCard key={x.ticket.id} ticket={x.ticket} index={i} />
+            ) : (
+              <GuestEventCard key={x.item.registrationId} item={x.item} index={i} />
+            ),
+          )}
         </div>
       )}
     </div>

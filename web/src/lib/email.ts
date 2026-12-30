@@ -105,6 +105,8 @@ export function layout(input: {
   paragraphs: string[];
   button?: { label: string; href: string };
   details?: [string, string][];
+  /** A list of linked items (e.g. several events), each with a line under it. */
+  links?: { label: string; note?: string; href: string }[];
   footer?: string;
 }) {
   const url = (href: string) => (href.startsWith("http") ? href : siteUrl() + href);
@@ -124,6 +126,14 @@ ${
         .join("")}</table></td></tr>`
     : ""
 }
+${(input.links ?? [])
+  .map(
+    (l) =>
+      `<tr><td style="padding:6px 28px"><a href="${esc(url(l.href))}" style="display:block;border:1px solid #e6dccd;border-radius:10px;padding:12px 14px;text-decoration:none;color:#1f1a14"><span style="font-size:15px;font-weight:bold;color:#7a0bc2">${esc(l.label)} &rarr;</span>${
+        l.note ? `<br><span style="font-size:13px;color:#6e6558">${esc(l.note)}</span>` : ""
+      }</a></td></tr>`,
+  )
+  .join("")}
 ${
   input.button
     ? `<tr><td style="padding:16px 28px 8px"><a href="${esc(url(input.button.href))}" style="display:inline-block;background:#9c0ef7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">${esc(input.button.label)}</a></td></tr>`
@@ -139,6 +149,7 @@ ${
     "",
     ...input.paragraphs,
     ...(input.details?.length ? ["", ...input.details.map(([k, v]) => `${k}: ${v}`)] : []),
+    ...(input.links?.length ? input.links.flatMap((l) => ["", l.label, ...(l.note ? [l.note] : []), url(l.href)]) : []),
     ...(input.button ? ["", `${input.button.label}: ${url(input.button.href)}`] : []),
     "",
     input.footer ?? `Questions? Write to ${SITE.supportEmail}.`,
