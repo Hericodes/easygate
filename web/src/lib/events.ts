@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { DEFAULT_EVENT_HOURS, MAX_EVENT_DAYS } from "./format";
+import { publicCached } from "./public-cache";
 
 /** `publicOnly`: leave out code-only events too (the app). Private events are never listed. */
 export type EventFilters = { q?: string; campus?: string; category?: string; organizerId?: string; publicOnly?: boolean };
@@ -92,3 +93,27 @@ export async function topEvents(f: EventFilters, take = 3) {
 export function countUpcomingEvents(f: EventFilters) {
   return prisma.event.count({ where: upcomingWhere(f) });
 }
+
+/*
+ * Saved copies for public pages, so visits by bots and logged-out visitors don't wake the database
+ * (see public-cache.ts: any write to events, ticket types, organisers or follows throws them away).
+ * Only for showing events. Checkout, registration and anything personal read the database directly.
+ */
+export const cachedUpcomingEvents = publicCached(listUpcomingEvents, "upcomingEvents");
+export const cachedTopEvents = publicCached(topEvents, "topEvents");
+export const cachedCountUpcoming = publicCached(async (f: EventFilters) => countUpcomingEvents(f), "countUpcoming");
+
+/** Everything the public event page shows about an event (any status; the page decides who may see it). */
+export const cachedEventPage = publicCached(
+  (slug: string) =>
+    prisma.event.findUnique({
+      where: { slug },
+      include: {
+        ticketTypes: { orderBy: { priceKobo: "asc" } },
+        organizer: {
+          select: { id: true, name: true, avatarUrl: true, role: true, organizerVerifiedAt: true, _count: { select: { followers: true } } },
+        },
+      },
+    }),
+  "eventPage",
+);

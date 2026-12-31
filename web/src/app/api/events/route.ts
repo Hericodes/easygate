@@ -4,7 +4,7 @@ import { ONLINE_VENUE } from "@/lib/guests";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer, publishesWithoutReview } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { listUpcomingEvents } from "@/lib/events";
+import { cachedUpcomingEvents } from "@/lib/events";
 import { eventTimesProblem, slugify } from "@/lib/format";
 import { DEFAULT_CAMPUS, isCampus } from "@/lib/campus";
 import { ownsFlyer } from "@/lib/images";
@@ -19,7 +19,7 @@ import { sendEventReviewed } from "@/lib/notify";
  */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
-  const { events, nextCursor } = await listUpcomingEvents(
+  const { events, nextCursor } = await cachedUpcomingEvents(
     {
       q: sp.get("q") ?? undefined,
       campus: sp.get("campus") ?? undefined,

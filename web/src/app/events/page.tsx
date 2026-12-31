@@ -9,7 +9,7 @@ import { SearchIcon } from "@/components/icons";
 import { getCurrentUser } from "@/lib/auth";
 import { campusInfo } from "@/lib/campus";
 import { currentCampus } from "@/lib/campus-server";
-import { countUpcomingEvents, listUpcomingEvents } from "@/lib/events";
+import { cachedCountUpcoming, cachedUpcomingEvents } from "@/lib/events";
 import { CATEGORIES } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default async function ExplorePage({
   const category = CATEGORIES.some((c) => c.value === sp.category) ? sp.category : undefined;
   const campus = await currentCampus(await getCurrentUser());
   const filters = { q, category, campus };
-  const [{ events, nextCursor }, total] = await Promise.all([listUpcomingEvents(filters), countUpcomingEvents(filters)]);
+  const [{ events, nextCursor }, total] = await Promise.all([cachedUpcomingEvents(filters), cachedCountUpcoming(filters)]);
   const catLabel = category ? CATEGORIES.find((c) => c.value === category)?.short : null;
   const filtered = Boolean(q || category);
   const place = campusInfo(campus).short;

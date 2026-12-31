@@ -5,7 +5,7 @@ import HeroSection from "@/components/HeroSection";
 import InstallBanner from "@/components/InstallBanner";
 import { ArrowRightIcon, CalendarIcon } from "@/components/icons";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
-import { listUpcomingEvents, topEvents } from "@/lib/events";
+import { cachedTopEvents, cachedUpcomingEvents } from "@/lib/events";
 import { currentSeason } from "@/lib/season";
 import { campusInfo } from "@/lib/campus";
 import { currentCampus } from "@/lib/campus-server";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const user = await getCurrentUser();
   const campus = await currentCampus(user);
-  const [{ events }, top] = await Promise.all([listUpcomingEvents({ campus }, { take: 8 }), topEvents({ campus })]);
+  const [{ events }, top] = await Promise.all([cachedUpcomingEvents({ campus }, { take: 8 }), cachedTopEvents({ campus })]);
   const organizer = isOrganizer(user);
   const season = currentSeason();
   const upcoming = events;

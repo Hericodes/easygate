@@ -21,22 +21,14 @@ import GuestRegisterForm, { type GuestAccount } from "@/components/GuestRegister
 import FindMyTicket from "@/components/FindMyTicket";
 import { findForAccount } from "@/lib/find-ticket";
 import { registrationState } from "@/lib/guests";
+import { cachedEventPage } from "@/lib/events";
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, GlobeIcon, KeyIcon, LockIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-// Shared by the page and its link-preview details, so the event is only loaded once per request.
-const getEvent = cache((slug: string) =>
-  prisma.event.findUnique({
-    where: { slug },
-    include: {
-      ticketTypes: { orderBy: { priceKobo: "asc" } },
-      organizer: {
-        select: { id: true, name: true, avatarUrl: true, role: true, organizerVerifiedAt: true, _count: { select: { followers: true } } },
-      },
-    },
-  }),
-);
+// Shared by the page and its link-preview details, so the event is only loaded once per request
+// (and usually not at all: it's a saved copy, thrown away whenever the event changes).
+const getEvent = cache((slug: string) => cachedEventPage(slug));
 
 /** What WhatsApp, X, Facebook and others show when the event link is shared: title, when/where/price and the flyer. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
