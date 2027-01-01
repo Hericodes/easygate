@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { eventAttendees } from "@/lib/event-tools";
 import { requireOwnEvent } from "@/lib/organizer";
 import EventToolHeader from "@/components/EventToolHeader";
 
@@ -8,13 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AttendeesPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { event } = await requireOwnEvent(id);
-  const tickets = await prisma.ticket.findMany({
-    where: { eventId: id },
-    include: { user: { select: { name: true, email: true } }, ticketType: { select: { name: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  const valid = tickets.filter((t) => !t.voidedAt);
-  const checkedIn = valid.filter((t) => t.checkedInAt).length;
+  const { tickets, valid, checkedIn } = await eventAttendees(id);
 
   return (
     <div className="space-y-5">
@@ -23,8 +17,8 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
         eventTitle={event.title}
         title="Attendees"
         intro={
-          valid.length
-            ? `${valid.length.toLocaleString()} ticket${valid.length === 1 ? "" : "s"}, ${checkedIn.toLocaleString()} checked in so far.`
+          valid
+            ? `${valid.toLocaleString()} ticket${valid === 1 ? "" : "s"}, ${checkedIn.toLocaleString()} checked in so far.`
             : "Everyone who gets a ticket shows up here."
         }
       />
@@ -38,13 +32,13 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
               {tickets.map((t) => (
                 <li key={t.id} className="flex items-center justify-between gap-3 p-4">
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{t.user.name}</p>
-                    <p className="truncate text-xs text-muted">{t.user.email}</p>
+                    <p className="truncate font-medium">{t.name}</p>
+                    <p className="truncate text-xs text-muted">{t.email}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {t.ticketType.name} · <span className="font-mono">{t.code}</span>
+                      {t.ticketType} · <span className="font-mono">{t.code}</span>
                     </p>
                   </div>
-                  <AttendeeStatus checkedIn={Boolean(t.checkedInAt)} voided={Boolean(t.voidedAt)} />
+                  <AttendeeStatus checkedIn={t.checkedIn} voided={t.voided} />
                 </li>
               ))}
             </ul>
@@ -61,13 +55,13 @@ export default async function AttendeesPage({ params }: { params: Promise<{ id: 
                 {tickets.map((t) => (
                   <tr key={t.id} className="border-t border-line">
                     <td className="p-4">
-                      <p className="font-medium">{t.user.name}</p>
-                      <p className="text-xs text-muted">{t.user.email}</p>
+                      <p className="font-medium">{t.name}</p>
+                      <p className="text-xs text-muted">{t.email}</p>
                     </td>
-                    <td className="p-4">{t.ticketType.name}</td>
+                    <td className="p-4">{t.ticketType}</td>
                     <td className="p-4 font-mono text-xs">{t.code}</td>
                     <td className="p-4">
-                      <AttendeeStatus checkedIn={Boolean(t.checkedInAt)} voided={Boolean(t.voidedAt)} />
+                      <AttendeeStatus checkedIn={t.checkedIn} voided={t.voided} />
                     </td>
                   </tr>
                 ))}

@@ -4,7 +4,8 @@ import { ONLINE_VENUE } from "@/lib/guests";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer, publishesWithoutReview } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { cachedUpcomingEvents } from "@/lib/events";
+import { eventCardJson } from "@/lib/app-json";
+import { cachedCountUpcoming, cachedUpcomingEvents } from "@/lib/events";
 import { eventTimesProblem, slugify } from "@/lib/format";
 import { DEFAULT_CAMPUS, isCampus } from "@/lib/campus";
 import { ownsFlyer } from "@/lib/images";
@@ -15,20 +16,22 @@ import { sendEventReviewed } from "@/lib/notify";
 
 /**
  * Upcoming events for the app. ?q=&category=&campus=&cursor= (cursor = nextCursor from the previous page).
- * Public events only: the app can't register guests for code-only events yet, and private ones are never listed.
+ * `total` counts every match. Private events are never listed; code-only ones only with ?online=1, which app
+ * versions that can register guests send (1.2.0 on).
  */
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
-  const { events, nextCursor } = await cachedUpcomingEvents(
-    {
-      q: sp.get("q") ?? undefined,
-      campus: sp.get("campus") ?? undefined,
-      category: sp.get("category") ?? undefined,
-      publicOnly: true,
-    },
-    { cursor: sp.get("cursor") ?? undefined, take: Number(sp.get("take")) || undefined },
-  );
-  return NextResponse.json({ events, nextCursor });
+  const filters = {
+    q: sp.get("q") ?? undefined,
+    campus: sp.get("campus") ?? undefined,
+    category: sp.get("category") ?? undefined,
+    publicOnly: sp.get("online") !== "1",
+  };
+  const [{ events, nextCursor }, total] = await Promise.all([
+    cachedUpcomingEvents(filters, { cursor: sp.get("cursor") ?? undefined, take: Number(sp.get("take")) || undefined }),
+    cachedCountUpcoming(filters),
+  ]);
+  return NextResponse.json({ events: events.map(eventCardJson), nextCursor, total });
 }
 
 export async function POST(req: Request) {

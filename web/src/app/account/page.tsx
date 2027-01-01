@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { accountOverview } from "@/lib/account";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin, isOrganizer, isVerifiedOrganizer, needsEmailVerification, ROLE_LABEL } from "@/lib/auth";
 import { campusInfo, CAMPUSES, multiCampus } from "@/lib/campus";
 import { countUnread, SEEN_COOKIE } from "@/lib/notifications";
-import { dateParts, naira, soonLabel } from "@/lib/format";
-import { notEndedWhere } from "@/lib/events";
+import { dateParts, money, soonLabel } from "@/lib/format";
 import AvatarUpload from "@/components/AvatarUpload";
 import EventCover from "@/components/EventCover";
 import LogoutButton from "@/components/LogoutButton";
@@ -47,63 +47,17 @@ export default async function AccountPage() {
   const organizer = isOrganizer(session);
   const admin = isAdmin(session);
 
-  // A ticket is "upcoming" until its event ends (same rule as every other list).
-  const upcoming = {
-    userId: session.id,
-    checkedInAt: null,
-    voidedAt: null,
-    event: notEndedWhere(),
-  };
-
-  const [user, paid, upcomingCount, attended, nextTicket, hosted, application, unread, savedCount, doorDuty] = await Promise.all([
+  const [user, overview, unread] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: session.id },
-      select: {
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        campus: true,
-        avatarUrl: true,
-        bio: true,
-        createdAt: true,
-        passwordHash: true,
-        googleId: true,
-      },
+      select: { name: true, email: true, phone: true, role: true, campus: true, avatarUrl: true, bio: true, passwordHash: true, googleId: true },
     }),
-    prisma.order.aggregate({ where: { userId: session.id, status: "PAID" }, _sum: { amountKobo: true, quantity: true } }),
-    prisma.ticket.count({ where: upcoming }),
-    prisma.ticket.findMany({
-      where: { userId: session.id, checkedInAt: { not: null } },
-      distinct: ["eventId"],
-      select: { eventId: true },
-    }),
-    prisma.ticket.findFirst({
-      where: upcoming,
-      orderBy: { event: { startsAt: "asc" } },
-      select: {
-        code: true,
-        ticketType: { select: { name: true } },
-        event: { select: { title: true, venue: true, startsAt: true, category: true, imageUrl: true } },
-      },
-    }),
-    organizer ? prisma.event.count({ where: { organizerId: session.id } }) : Promise.resolve(0),
-    organizer
-      ? Promise.resolve(null)
-      : prisma.organizerApplication.findFirst({
-          where: { userId: session.id },
-          orderBy: { createdAt: "desc" },
-          select: { status: true },
-        }),
+    accountOverview(session),
     countUnread(session, seenAt),
-    prisma.savedEvent.count({ where: { userId: session.id } }),
-    prisma.eventStaff.count({
-      where: { userId: session.id, event: { cancelledAt: null, startsAt: { gte: new Date(Date.now() - 24 * 3600e3) } } },
-    }),
   ]);
-
-  const joined = new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric" }).format(user.createdAt);
-  const spent = paid._sum.amountKobo ?? 0;
+  const { stats, nextTicket, hosted, savedCount, doorDuty } = overview;
+  const upcomingCount = stats.upcoming;
+  const joined = new Intl.DateTimeFormat("en-NG", { month: "long", year: "numeric" }).format(overview.joinedAt);
   const RoleIcon = admin ? ShieldCheckIcon : organizer ? BadgeCheckIcon : UserIcon;
 
   return (
@@ -141,10 +95,10 @@ export default async function AccountPage() {
 
         {/* Stats */}
         <dl className="mt-8 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-4">
-          <Stat label="Tickets bought" value={(paid._sum.quantity ?? 0).toLocaleString()} />
+          <Stat label="Tickets bought" value={stats.ticketsBought.toLocaleString()} />
           <Stat label="Upcoming" value={upcomingCount.toLocaleString()} />
-          <Stat label="Events attended" value={attended.length.toLocaleString()} />
-          <Stat label="Total spent" value={spent ? naira(spent) : "₦0"} />
+          <Stat label="Events attended" value={stats.eventsAttended.toLocaleString()} />
+          <Stat label="Total spent" value={money(stats.totalSpentKobo)} />
         </dl>
       </section>
 
@@ -158,7 +112,7 @@ export default async function AccountPage() {
         <aside className="space-y-5 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {organizer ? (
             <OrganizerCard hosted={hosted} verified={isVerifiedOrganizer(session)} />
-          ) : application?.status === "PENDING" ? (
+          ) : overview.applicationPending ? (
             <div className="card animate-fade-up flex gap-3.5 p-5" style={{ animationDelay: "60ms" }}>
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-amber-50 text-amber-600">
                 <ClockIcon className="h-5 w-5" />

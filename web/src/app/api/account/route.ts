@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { accountOverview } from "@/lib/account";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { isCampus } from "@/lib/campus";
@@ -18,6 +19,13 @@ const schema = z.object({
   campus: z.string().optional(),
   bio: z.string().trim().max(300, "Keep the bio under 300 characters").optional(),
 });
+
+/** The signed-in user's profile numbers and next event (used by the mobile app; /api/auth/me has their details). */
+export async function GET() {
+  const user = await getCurrentUser();
+  if (!user) return jsonError("Log in first", 401);
+  return NextResponse.json(await accountOverview(user), { headers: { "Cache-Control": "private, no-store" } });
+}
 
 /** Update the signed-in user's profile. A new email address has to be confirmed again. */
 export async function PATCH(req: Request) {

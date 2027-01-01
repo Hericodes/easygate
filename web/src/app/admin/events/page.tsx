@@ -1,8 +1,7 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { categoryMeta, eventDate, hasEnded, naira, timeAgo } from "@/lib/format";
+import { adminEvents } from "@/lib/admin-lists";
+import { categoryMeta, eventDate, naira, timeAgo } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
 import EventCover from "@/components/EventCover";
 import EventReviewActions from "@/components/EventReviewActions";
@@ -12,81 +11,43 @@ import { CalendarIcon, MapPinIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-const TABS = [
-  ["PENDING", "Waiting"],
-  ["EDITED", "Edited since approval"],
-  ["APPROVED", "Live"],
-  ["REJECTED", "Not approved"],
-  ["CANCELLED", "Cancelled"],
-  ["ALL", "All"],
-] as const;
-
-/** What each tab shows. */
-function tabWhere(tab: string): Prisma.EventWhereInput {
-  if (tab === "ALL") return {};
-  if (tab === "EDITED") return { status: "APPROVED", editedAt: { not: null }, cancelledAt: null };
-  if (tab === "CANCELLED") return { cancelledAt: { not: null } };
-  if (tab === "APPROVED") return { status: "APPROVED", cancelledAt: null };
-  return { status: tab };
-}
-
 export default async function AdminEvents({
   searchParams,
 }: {
   searchParams: Promise<{ status?: string; q?: string }>;
 }) {
   await requireAdmin("/admin/events");
-  const sp = await searchParams;
-  const status = TABS.some(([v]) => v === sp.status) ? sp.status! : "PENDING";
-  const q = sp.q?.trim() || undefined;
-
-  const [counts, events] = await Promise.all([
-    Promise.all(TABS.map(([t]) => prisma.event.count({ where: tabWhere(t) }))),
-    prisma.event.findMany({
-      where: {
-        ...tabWhere(status),
-        ...(q ? { title: { contains: q, mode: "insensitive" as const } } : {}),
-      },
-      orderBy: status === "PENDING" ? { createdAt: "asc" } : { createdAt: "desc" },
-      take: 50,
-      include: {
-        organizer: { select: { name: true, email: true } },
-        ticketTypes: { orderBy: { priceKobo: "asc" } },
-      },
-    }),
-  ]);
-  const countFor = (s: string) => counts[TABS.findIndex(([t]) => t === s)] ?? 0;
+  const { tab, q, tabs, events } = await adminEvents(await searchParams);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-          {TABS.map(([value, label]) => (
+          {tabs.map(({ value, label, count }) => (
             <Link
               key={value}
               href={`/admin/events?status=${value}${q ? `&q=${encodeURIComponent(q)}` : ""}`}
               className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ring-1 transition ${
-                status === value ? "bg-ink text-white ring-ink" : "bg-white text-muted ring-line hover:text-ink"
+                tab === value ? "bg-ink text-white ring-ink" : "bg-white text-muted ring-line hover:text-ink"
               }`}
             >
-              {label} <span className="opacity-70">({countFor(value)})</span>
+              {label} <span className="opacity-70">({count})</span>
             </Link>
           ))}
         </div>
-        <SearchBox action="/admin/events" q={q} placeholder="Search events" hidden={{ status }} />
+        <SearchBox action="/admin/events" q={q} placeholder="Search events" hidden={{ status: tab }} />
       </div>
 
       {events.length === 0 ? (
         <EmptyState
           icon={<CalendarIcon className="h-7 w-7" />}
-          title={status === "PENDING" ? "No events waiting" : "No events here"}
-          text={status === "PENDING" ? "When organizers submit new events, they'll appear here for review." : "Try another tab or search."}
+          title={tab === "PENDING" ? "No events waiting" : "No events here"}
+          text={tab === "PENDING" ? "When organizers submit new events, they'll appear here for review." : "Try another tab or search."}
         />
       ) : (
         <ul className="space-y-4">
           {events.map((e) => {
             const cat = categoryMeta(e.category);
-            const sold = e.ticketTypes.reduce((n, t) => n + t.sold, 0);
             return (
               <li key={e.id} id={`event-${e.id}`} className="card animate-fade-up scroll-mt-24 p-4 sm:p-5">
                 <div className="flex gap-4">
@@ -95,7 +56,7 @@ export default async function AdminEvents({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <EventStatusChip status={e.status} ended={hasEnded(e)} cancelled={Boolean(e.cancelledAt)} edited={Boolean(e.editedAt)} />
+                      <EventStatusChip status={e.status} ended={e.ended} cancelled={e.cancelled} edited={e.edited} />
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cat.tile}`}>{cat.label}</span>
                       <span className="text-[11px] text-muted">submitted {timeAgo(e.createdAt)}</span>
                     </div>
@@ -128,10 +89,10 @@ export default async function AdminEvents({
                   <Link href={`/events/${e.slug}`} className="btn-soft">
                     Preview page
                   </Link>
-                  {e.cancelledAt ? (
+                  {e.cancelled ? (
                     <p className="text-sm text-muted">Cancelled{e.cancelReason ? `: ${e.cancelReason}` : ""}</p>
                   ) : (
-                    <EventReviewActions id={e.id} status={e.status} sold={sold} ended={hasEnded(e)} edited={Boolean(e.editedAt)} />
+                    <EventReviewActions id={e.id} status={e.status} sold={e.sold} ended={e.ended} edited={e.edited} />
                   )}
                 </div>
               </li>

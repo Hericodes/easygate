@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { jsonError } from "@/lib/api";
+import { eventCardJson } from "@/lib/app-json";
 
 /** Your saved events (upcoming first) and the organizers you follow. */
 export async function GET() {
@@ -18,5 +19,5 @@ export async function GET() {
       select: { organizer: { select: { id: true, name: true, avatarUrl: true } } },
     }),
   ]);
-  return NextResponse.json({ events: saved.map((s) => s.event), following: following.map((f) => f.organizer) });
+  return NextResponse.json({ events: saved.map((s) => eventCardJson(s.event)), following: following.map((f) => f.organizer) });
 }

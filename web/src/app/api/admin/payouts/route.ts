@@ -3,19 +3,20 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isAdmin } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
-import { balances } from "@/lib/payouts";
+import { adminList } from "@/lib/admin";
+import { adminPayouts } from "@/lib/admin-lists";
+import { EARLY_RELEASE_PERCENT, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import { audit } from "@/lib/audit";
 import { later } from "@/lib/later";
 import { sendPayoutRecorded } from "@/lib/notify";
 import { money } from "@/lib/format";
-import { assertVerifiedForPayout } from "@/lib/organizer-verification";
+import { assertVerifiedForPayout, VERIFY_CHECKLIST } from "@/lib/organizer-verification";
 
-/** What every organizer is owed. */
-export async function GET() {
-  const admin = await getCurrentUser();
-  if (!isAdmin(admin)) return jsonError("Admins only", 403);
-  return NextResponse.json({ balances: await balances() });
-}
+/** Payout requests, recent payouts and what every organizer is owed, with the rules the app shows. */
+export const GET = adminList(async () => ({
+  ...(await adminPayouts()),
+  rules: { earlyPercent: EARLY_RELEASE_PERCENT, promiseHours: PAYOUT_PROMISE_HOURS, feePercent: SERVICE_FEE_PERCENT, checklist: VERIFY_CHECKLIST },
+}));
 
 const schema = z.object({
   organizerId: z.string().min(1),

@@ -1,11 +1,8 @@
 import Link from "next/link";
 import { requireOwnEvent } from "@/lib/organizer";
-import { hasEnded, toLagosInput } from "@/lib/format";
+import { eventEditInfo } from "@/lib/event-tools";
+import { toLagosInput } from "@/lib/format";
 import { CAMPUSES } from "@/lib/campus";
-import { isAdmin, publishesWithoutReview } from "@/lib/auth";
-import { isAllFree } from "@/lib/pricing";
-import { prisma } from "@/lib/db";
-import { feePaidKobo } from "@/lib/activation";
 import EmptyState from "@/components/EmptyState";
 import EventForm from "@/components/EventForm";
 import { CalendarIcon, ChevronLeftIcon } from "@/components/icons";
@@ -15,14 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { event, user } = await requireOwnEvent(id);
-  // Mirrors updateEvent: no fee if already paid, or if the event was free before (and isn't waiting for the fee).
-  const feeExempt = Boolean(event.activationPaidAt) || (isAllFree(event.ticketTypes) && event.status !== "UNPAID");
-  const locked = event.cancelledAt ? "cancelled" : hasEnded(event) ? "ended" : null;
-  const [paid, guestInfo, guests] = await Promise.all([
-    feePaidKobo(id),
-    prisma.eventGuestInfo.findUnique({ where: { eventId: id } }),
-    prisma.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
-  ]);
+  const { locked, autoApprove, noFee, feeExempt, feePaidKobo, meetingUrl, guests } = await eventEditInfo(event, user);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -43,10 +33,10 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
         />
       ) : (
         <EventForm
-          autoApprove={publishesWithoutReview(user)}
-          noFee={isAdmin(user)}
+          autoApprove={autoApprove}
+          noFee={noFee}
           feeExempt={feeExempt}
-          feePaidKobo={paid}
+          feePaidKobo={feePaidKobo}
           initial={{
             id: event.id,
             title: event.title,
@@ -63,7 +53,7 @@ export default async function EditEventPage({ params }: { params: Promise<{ id: 
               .map((t) => ({ id: t.id, name: t.name, priceNaira: t.priceKobo / 100, quantity: t.quantity, taken: t.sold + t.held })),
             access: event.access as "PUBLIC" | "CODE" | "PRIVATE",
             linkMode: event.linkMode as "PERSONAL" | "SHARED" | null,
-            meetingUrl: guestInfo?.meetingUrl ?? "",
+            meetingUrl,
             registrationClosesAt: toLagosInput(event.registrationClosesAt),
             guestsNeedAccount: event.guestsNeedAccount,
             guests,

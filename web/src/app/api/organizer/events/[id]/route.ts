@@ -4,13 +4,15 @@ import { handleError } from "@/lib/api";
 import { FeeTopUpError } from "@/lib/activation";
 import { eventInput } from "@/lib/event-input";
 import { loadManagedEvent, updateEvent } from "@/lib/event-manage";
+import { eventEditInfo } from "@/lib/event-tools";
 
-/** The event with its ticket types, for the organizer (or an admin). */
+/** The event with its ticket types, and what the edit form needs beside it (`edit`), for the organizer (or an admin). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const event = await loadManagedEvent(id, await getCurrentUser());
-    return NextResponse.json({ event });
+    const user = await getCurrentUser();
+    const event = await loadManagedEvent(id, user);
+    return NextResponse.json({ event, edit: await eventEditInfo(event, user!) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     return handleError(err);
   }

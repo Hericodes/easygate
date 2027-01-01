@@ -116,6 +116,25 @@ export async function codeEventBySlug(slug: string) {
   return event;
 }
 
+/**
+ * The signed-in user's own registration made with a personal invite link: linked to their account, or made with
+ * their verified email. Null if someone else used the link, or nobody has.
+ */
+export async function myInviteRegistration(
+  invite: { id: string; kind: string; status: string },
+  user: { id: string; email: string; emailVerifiedAt: Date | null } | null,
+) {
+  if (!user || invite.kind !== "PERSONAL" || invite.status !== "USED") return null;
+  return prisma.registration.findFirst({
+    where: {
+      inviteId: invite.id,
+      status: "CONFIRMED",
+      OR: [{ userId: user.id }, ...(user.emailVerifiedAt ? [{ email: normalizeEmail(user.email) }] : [])],
+    },
+    select: { id: true },
+  });
+}
+
 // ---------- Access codes ----------
 
 const codeTriesKey = (eventId: string, visitor: string) => `code:${eventId}:${visitor}`;

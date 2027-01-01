@@ -1,18 +1,13 @@
 import Link from "next/link";
-import { prisma } from "@/lib/db";
 import { requireOwnEvent } from "@/lib/organizer";
-import { eventDate, hasEnded, money, naira } from "@/lib/format";
+import { eventDate, money, naira } from "@/lib/format";
 import { campusInfo } from "@/lib/campus";
-import { dailySales } from "@/lib/analytics";
+import { eventOverview } from "@/lib/event-overview";
 import EventCover from "@/components/EventCover";
 import EventStatusChip from "@/components/EventStatusChip";
 import SalesChart from "@/components/SalesChart";
 import StatTile from "@/components/StatTile";
 import PayEventFeeButton from "@/components/PayEventFeeButton";
-import { guestLimit, hostingFeeKobo } from "@/lib/pricing";
-import { feePaidKobo } from "@/lib/activation";
-import { registrationState } from "@/lib/guests";
-import { publishesWithoutReview } from "@/lib/auth";
 import { buyerPrice } from "@/lib/pricing";
 import {
   BanknoteIcon,
@@ -47,38 +42,11 @@ export default async function ManageEventPage({
   const { id } = await params;
   const { saved, fee } = await searchParams;
   const { event } = await requireOwnEvent(id);
-  // A verified organizer's event goes live once the free-event fee is paid; others go to review.
-  const owner = await prisma.user.findUnique({ where: { id: event.organizerId }, select: { role: true, organizerVerifiedAt: true } });
-  const liveAfterFee = publishesWithoutReview(owner);
   const online = event.access !== "PUBLIC";
-  const [guestCount, invitesOut, accessCodes, feeAlreadyPaid, materialCount] = online
-    ? await Promise.all([
-        prisma.registration.count({ where: { eventId: id, status: "CONFIRMED" } }),
-        prisma.eventInvite.count({ where: { eventId: id, kind: "PERSONAL", status: "ACTIVE" } }),
-        prisma.accessCode.count({ where: { eventId: id, active: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
-        feePaidKobo(id),
-        prisma.eventMaterial.count({ where: { eventId: id } }),
-      ])
-    : [0, 0, 0, await feePaidKobo(id), 0];
-  // What the organizer still has to pay before the event goes to review (N500 public, by guest limit online).
-  const feeDue = Math.max(0, hostingFeeKobo(event.access, event.ticketTypes) - feeAlreadyPaid);
-  const [ticketCount, checkedIn, paid, refunds, days, staffCount, linkCount, fromLinks, activeCodes] = await Promise.all([
-    prisma.ticket.count({ where: { eventId: id, voidedAt: null } }),
-    prisma.ticket.count({ where: { eventId: id, voidedAt: null, checkedInAt: { not: null } } }),
-    prisma.order.aggregate({ where: { eventId: id, status: "PAID" }, _sum: { amountKobo: true, feeKobo: true }, _count: true }),
-    prisma.order.count({ where: { eventId: id, status: { in: ["REFUND_PENDING", "REFUNDED"] } } }),
-    dailySales(id),
-    prisma.eventStaff.count({ where: { eventId: id } }),
-    prisma.trackingLink.count({ where: { eventId: id } }),
-    prisma.order.aggregate({ where: { eventId: id, status: "PAID", source: { not: null } }, _sum: { quantity: true } }).then((r) => r._sum.quantity ?? 0),
-    prisma.promoCode.count({ where: { eventId: id, active: true, OR: [{ endsAt: null }, { endsAt: { gt: new Date() } }] } }),
-  ]);
-  const gross = paid._sum.amountKobo ?? 0;
-  const earnings = gross - (paid._sum.feeKobo ?? 0);
-  const ended = hasEnded(event);
+  const o = await eventOverview(event);
+  const { ended, feeDueKobo: feeDue, tickets: ticketCount, checkedIn, refunds, days, fromLinks, grossKobo: gross, earningsKobo: earnings } = o;
   const cancelled = Boolean(event.cancelledAt);
   const open = !cancelled && !ended;
-  const hasPaidTickets = event.ticketTypes.some((t) => t.priceKobo > 0);
   const tool = (path: string) => `/organizer/events/${id}/${path}`;
 
   return (
@@ -146,9 +114,9 @@ export default async function ManageEventPage({
             <p className="min-w-0 flex-1">
               <span className="font-bold">{fee === "failed" ? "The payment didn't go through. " : "One step left. "}</span>
               {online
-                ? `Hosting this event costs ${naira(feeDue)} (up to ${guestLimit(event.ticketTypes).toLocaleString()} guests). `
+                ? `Hosting this event costs ${naira(feeDue)} (up to ${o.guestLimit.toLocaleString()} guests). `
                 : `Free events cost ${naira(feeDue)} to submit. `}
-              {liveAfterFee
+              {o.liveAfterFee
                 ? "After you pay, your event goes live."
                 : "After you pay, an admin reviews your event; if it isn't approved you can fix it and resubmit without paying again."}
             </p>
@@ -176,14 +144,14 @@ export default async function ManageEventPage({
           access={event.access}
           linkMode={event.linkMode}
           open={open}
-          guests={guestCount}
-          limit={guestLimit(event.ticketTypes)}
-          invitesOut={invitesOut}
-          activeCodes={accessCodes}
-          materials={materialCount}
-          registration={registrationState(event, event.ticketTypes)}
+          guests={o.guests}
+          limit={o.guestLimit}
+          invitesOut={o.invitesOut}
+          activeCodes={o.activeCodes}
+          materials={o.materials}
+          registration={o.registration}
           closesAt={event.registrationClosesAt}
-          earningsKobo={hasPaidTickets ? earnings : null}
+          earningsKobo={o.hasPaidTickets ? earnings : null}
         />
       ) : (
       <>
@@ -196,7 +164,7 @@ export default async function ManageEventPage({
           icon={<CheckIcon className="h-5 w-5" />}
           delay={70}
         />
-        <StatTile label="Paid orders" value={paid._count.toLocaleString()} hint={gross !== earnings ? `buyers paid ${money(gross)} incl. service fees` : undefined} icon={<BanknoteIcon className="h-5 w-5" />} delay={140} />
+        <StatTile label="Paid orders" value={o.paidOrders.toLocaleString()} hint={gross !== earnings ? `buyers paid ${money(gross)} incl. service fees` : undefined} icon={<BanknoteIcon className="h-5 w-5" />} delay={140} />
         <StatTile
           label="Your earnings"
           value={money(earnings)}
@@ -217,14 +185,14 @@ export default async function ManageEventPage({
           href={tool("links")}
           icon={<LinkIcon className="h-5 w-5" />}
           title="Share links"
-          summary={linkCount ? `${linkCount} ${linkCount === 1 ? "link" : "links"} · ${fromLinks.toLocaleString()} tickets from them` : "See where your buyers come from"}
+          summary={o.links ? `${o.links} ${o.links === 1 ? "link" : "links"} · ${fromLinks.toLocaleString()} tickets from them` : "See where your buyers come from"}
         />
-        {open && hasPaidTickets && (
+        {open && o.hasPaidTickets && (
           <ToolCard
             href={tool("promo")}
             icon={<TagIcon className="h-5 w-5" />}
             title="Promo codes"
-            summary={activeCodes ? `${activeCodes} active` : "Give buyers a discount"}
+            summary={o.activePromoCodes ? `${o.activePromoCodes} active` : "Give buyers a discount"}
           />
         )}
         {!cancelled && (
@@ -232,7 +200,7 @@ export default async function ManageEventPage({
             href={tool("staff")}
             icon={<ShieldCheckIcon className="h-5 w-5" />}
             title="Door staff"
-            summary={staffCount ? `${staffCount} ${staffCount === 1 ? "person" : "people"} can scan tickets` : "Add friends to scan at the gate"}
+            summary={o.staff ? `${o.staff} ${o.staff === 1 ? "person" : "people"} can scan tickets` : "Add friends to scan at the gate"}
           />
         )}
         {open && <ToolCard href={tool("settings")} icon={<SettingsIcon className="h-5 w-5" />} title="Edit or cancel" summary="Change details, or call the event off" />}

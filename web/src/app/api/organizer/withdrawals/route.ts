@@ -4,20 +4,23 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { enforce } from "@/lib/rate-limit";
-import { balanceFor } from "@/lib/payouts";
+import { balanceFor, earningsByEvent } from "@/lib/payouts";
 import { EARLY_RELEASE_PERCENT } from "@/lib/pricing";
+import { verificationState } from "@/lib/organizer-dashboard";
 import { pinStatus, verifyPin } from "@/lib/withdrawal-pin";
 import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, requestWithdrawal } from "@/lib/withdrawals";
 
-/** The organizer's balance, withdrawal history and payout account (last 4 digits only), and the rules the app shows. */
+/** The organizer's balance, earnings by event, withdrawal history and payout account (last 4 digits only), and the rules the app shows. */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || !isOrganizer(user)) return jsonError("Organizers only", 403);
-  const [balance, withdrawals, account, pin] = await Promise.all([
+  const [balance, withdrawals, account, pin, byEvent, verification] = await Promise.all([
     balanceFor(user.id),
     prisma.payout.findMany({ where: { organizerId: user.id }, orderBy: { createdAt: "desc" }, take: 50 }),
     prisma.payoutAccount.findUnique({ where: { userId: user.id } }),
     pinStatus(user.id),
+    earningsByEvent(user.id),
+    verificationState(user),
   ]);
   return NextResponse.json({
     balance,
@@ -27,6 +30,8 @@ export async function GET() {
     promiseHours: PAYOUT_PROMISE_HOURS,
     account: account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null,
     pin,
+    byEvent,
+    verification,
   });
 }
 

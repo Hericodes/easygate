@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { prisma } from "@/lib/db";
 import { requireOrganizer } from "@/lib/organizer";
+import { organizerDashboard, type DashboardEvent } from "@/lib/organizer-dashboard";
 import { categoryMeta, eventDate, hasEnded, money, naira, soonLabel } from "@/lib/format";
-import { balanceFor } from "@/lib/payouts";
-import { hostingFeeKobo, MIN_WITHDRAWAL_KOBO } from "@/lib/pricing";
+import { hostingFeeKobo } from "@/lib/pricing";
 import { shareCaption } from "@/lib/event-share";
 import { imageIdFromUrl } from "@/lib/images";
 import EventCover from "@/components/EventCover";
@@ -11,7 +10,6 @@ import EventStatusChip from "@/components/EventStatusChip";
 import PayEventFeeButton from "@/components/PayEventFeeButton";
 import ShareButton from "@/components/ShareButton";
 import UnverifiedOrganizerNotice from "@/components/UnverifiedOrganizerNotice";
-import { isVerifiedOrganizer } from "@/lib/auth";
 import {
   AlertIcon,
   BanknoteIcon,
@@ -27,7 +25,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const WEEK_MS = 7 * 24 * 3600e3;
 const TABS = [
   { key: "upcoming", label: "Upcoming" },
   { key: "review", label: "In review" },
@@ -49,43 +46,8 @@ function whenLabel(e: { startsAt: Date }) {
  */
 export default async function OrganizerDashboard({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireOrganizer();
-  const verified = isVerifiedOrganizer(user);
-  const weekAgo = new Date(Date.now() - WEEK_MS);
-  const [me, events, revenue, week, weekByEvent, balance] = await Promise.all([
-    verified
-      ? null
-      : prisma.user.findUnique({ where: { id: user.id }, select: { verificationRequestedAt: true, payoutAccount: { select: { id: true } } } }),
-    prisma.event.findMany({ where: { organizerId: user.id }, include: { ticketTypes: true } }),
-    prisma.order.groupBy({
-      by: ["eventId"],
-      where: { status: "PAID", event: { organizerId: user.id } },
-      _sum: { amountKobo: true, feeKobo: true },
-    }),
-    prisma.order.aggregate({
-      where: { status: "PAID", paidAt: { gte: weekAgo }, event: { organizerId: user.id } },
-      _sum: { quantity: true, amountKobo: true, feeKobo: true },
-    }),
-    prisma.order.groupBy({
-      by: ["eventId"],
-      where: { status: "PAID", paidAt: { gte: weekAgo }, event: { organizerId: user.id } },
-      _sum: { quantity: true },
-    }),
-    balanceFor(user.id),
-  ]);
-
-  // The organizer's share of each event: what buyers paid minus Look4Event's service fee.
-  const earnedBy = new Map(revenue.map((r) => [r.eventId, (r._sum.amountKobo ?? 0) - (r._sum.feeKobo ?? 0)]));
-  const soldThisWeek = new Map(weekByEvent.map((r) => [r.eventId, r._sum.quantity ?? 0]));
-  const weekTickets = week._sum.quantity ?? 0;
-  const weekEarned = (week._sum.amountKobo ?? 0) - (week._sum.feeKobo ?? 0);
-
-  const isPast = (e: (typeof events)[number]) => Boolean(e.cancelledAt) || hasEnded(e);
-  const byStart = (a: { startsAt: Date }, b: { startsAt: Date }) => a.startsAt.getTime() - b.startsAt.getTime();
-  const groups: Record<Tab, typeof events> = {
-    upcoming: events.filter((e) => !isPast(e) && e.status === "APPROVED").sort(byStart),
-    review: events.filter((e) => !isPast(e) && e.status !== "APPROVED").sort(byStart),
-    past: events.filter(isPast).sort((a, b) => byStart(b, a)),
-  };
+  const { verification: me, upcoming, review, past, balance, week, canWithdraw } = await organizerDashboard(user);
+  const groups: Record<Tab, DashboardEvent[]> = { upcoming, review, past };
   const asked = (await searchParams).tab;
   const tab: Tab = TABS.some((t) => t.key === asked) ? (asked as Tab) : groups.upcoming.length || !groups.review.length ? "upcoming" : "review";
   const next = groups.upcoming[0] ?? null;
@@ -94,10 +56,9 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
   const unpaid = groups.review.filter((e) => e.status === "UNPAID");
   const rejected = groups.review.filter((e) => e.status === "REJECTED");
   const today = groups.upcoming.filter((e) => ["Today", "Happening now"].includes(whenLabel(e)));
-  const canWithdraw = balance.availableKobo >= MIN_WITHDRAWAL_KOBO;
   const todo = today.length + unpaid.length + rejected.length + (canWithdraw ? 1 : 0);
 
-  if (events.length === 0) return <FirstEvent name={user.name} unverified={me} />;
+  if (upcoming.length + review.length + past.length === 0) return <FirstEvent name={user.name} unverified={me} />;
 
   return (
     <div className="space-y-6">
@@ -160,11 +121,11 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
               </Link>
             </TodoRow>
           )}
-          {me && <UnverifiedOrganizerNotice requested={Boolean(me.verificationRequestedAt)} hasBankAccount={Boolean(me.payoutAccount)} />}
+          {me && <UnverifiedOrganizerNotice requested={me.requested} hasBankAccount={me.hasBankAccount} />}
         </section>
       )}
 
-      {next && <NextUp event={next} earned={earnedBy.get(next.id) ?? 0} soldThisWeek={soldThisWeek.get(next.id) ?? 0} />}
+      {next && <NextUp event={next} />}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <section className="card p-5">
@@ -187,9 +148,9 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
             <TrendingUpIcon className="h-5 w-5 text-brand-600" />
           </div>
           <p className="mt-2 text-3xl font-extrabold tabular-nums">
-            {weekTickets.toLocaleString()} <span className="text-base font-semibold text-muted">{weekTickets === 1 ? "ticket" : "tickets"}</span>
+            {week.tickets.toLocaleString()} <span className="text-base font-semibold text-muted">{week.tickets === 1 ? "ticket" : "tickets"}</span>
           </p>
-          <p className="text-sm text-muted">{weekTickets ? `${money(weekEarned)} earned` : "No sales this week yet. Share your events to get going."}</p>
+          <p className="text-sm text-muted">{week.tickets ? `${money(week.earnedKobo)} earned` : "No sales this week yet. Share your events to get going."}</p>
         </section>
       </div>
 
@@ -217,7 +178,7 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
         ) : (
           <div className="card divide-y divide-line overflow-hidden">
             {groups[tab].map((e) => (
-              <EventRow key={e.id} event={e} earned={earnedBy.get(e.id) ?? 0} />
+              <EventRow key={e.id} event={e} />
             ))}
           </div>
         )}
@@ -232,8 +193,6 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
   );
 }
 
-type DashEvent = Awaited<ReturnType<typeof prisma.event.findMany<{ include: { ticketTypes: true } }>>>[number];
-
 function TodoRow({ text, children }: { text: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="card flex flex-col gap-3 px-4 py-3 text-sm sm:flex-row sm:items-center">
@@ -244,9 +203,8 @@ function TodoRow({ text, children }: { text: React.ReactNode; children?: React.R
 }
 
 /** The soonest live event, with its ticket sales and the actions organizers use most. */
-function NextUp({ event, earned, soldThisWeek }: { event: DashEvent; earned: number; soldThisWeek: number }) {
-  const sold = event.ticketTypes.reduce((n, t) => n + t.sold, 0);
-  const cap = event.ticketTypes.reduce((n, t) => n + t.quantity, 0);
+function NextUp({ event }: { event: DashboardEvent }) {
+  const { sold, capacity: cap, soldThisWeek } = event;
   const pct = cap ? Math.round((sold / cap) * 100) : 0;
   return (
     <section aria-labelledby="next-up" className="card overflow-hidden">
@@ -270,7 +228,7 @@ function NextUp({ event, earned, soldThisWeek }: { event: DashEvent; earned: num
                 <b className="text-ink">{sold.toLocaleString()}</b> / {cap.toLocaleString()} sold
                 {soldThisWeek ? ` · +${soldThisWeek.toLocaleString()} this week` : ""}
               </span>
-              <span className="font-semibold text-ink">{money(earned)}</span>
+              <span className="font-semibold text-ink">{money(event.earnedKobo)}</span>
             </div>
             <div role="meter" aria-label={`${pct}% sold`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="mt-1.5 h-2 overflow-hidden rounded-full bg-brand-100">
               <div className="h-full rounded-full bg-brand-600" style={{ width: `${pct}%` }} />
@@ -304,10 +262,9 @@ function NextUp({ event, earned, soldThisWeek }: { event: DashEvent; earned: num
   );
 }
 
-function EventRow({ event: e, earned }: { event: DashEvent; earned: number }) {
+function EventRow({ event: e }: { event: DashboardEvent }) {
   const cat = categoryMeta(e.category);
-  const sold = e.ticketTypes.reduce((n, t) => n + t.sold, 0);
-  const cap = e.ticketTypes.reduce((n, t) => n + t.quantity, 0);
+  const { sold, capacity: cap } = e;
   const pct = cap ? Math.round((sold / cap) * 100) : 0;
   const ended = hasEnded(e);
   return (
@@ -328,7 +285,7 @@ function EventRow({ event: e, earned }: { event: DashEvent; earned: number }) {
           {eventDate(e.startsAt)} · {e.venue}
         </p>
       </div>
-      <p className="text-right font-bold tabular-nums text-ink sm:col-start-4 sm:row-start-1">{money(earned)}</p>
+      <p className="text-right font-bold tabular-nums text-ink sm:col-start-4 sm:row-start-1">{money(e.earnedKobo)}</p>
       <div className="col-span-2 col-start-2 sm:col-span-1 sm:col-start-3 sm:row-start-1">
         <div className="flex justify-between text-xs text-muted">
           <span>
@@ -346,7 +303,7 @@ function EventRow({ event: e, earned }: { event: DashEvent; earned: number }) {
 }
 
 /** A new organizer with no events: one clear next step. */
-function FirstEvent({ name, unverified }: { name: string; unverified: { verificationRequestedAt: Date | null; payoutAccount: { id: string } | null } | null }) {
+function FirstEvent({ name, unverified }: { name: string; unverified: { requested: boolean; hasBankAccount: boolean } | null }) {
   const steps = [
     { icon: <PlusIcon className="h-5 w-5" />, title: "Create your event", text: "Add a flyer, the date and venue, and your ticket prices." },
     { icon: <ShareIcon className="h-5 w-5" />, title: "Share it", text: "Post your event link on WhatsApp, Instagram and your class groups." },
@@ -360,7 +317,7 @@ function FirstEvent({ name, unverified }: { name: string; unverified: { verifica
         <p className="mt-1 text-muted">Here&apos;s how hosting on Look4Event works.</p>
         {unverified && (
           <div className="mt-4">
-            <UnverifiedOrganizerNotice requested={Boolean(unverified.verificationRequestedAt)} hasBankAccount={Boolean(unverified.payoutAccount)} />
+            <UnverifiedOrganizerNotice requested={unverified.requested} hasBankAccount={unverified.hasBankAccount} />
           </div>
         )}
       </section>

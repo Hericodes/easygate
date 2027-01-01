@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { shareLinks } from "@/lib/event-tools";
 import { requireOwnEvent } from "@/lib/organizer";
 import { siteUrl } from "@/lib/site";
 import EventToolHeader from "@/components/EventToolHeader";
@@ -10,17 +10,6 @@ export const dynamic = "force-dynamic";
 export default async function ShareLinksPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { event } = await requireOwnEvent(id);
-  const [links, sales] = await Promise.all([
-    prisma.trackingLink.findMany({ where: { eventId: id }, orderBy: { createdAt: "asc" } }),
-    prisma.order.groupBy({
-      by: ["source"],
-      where: { eventId: id, status: "PAID", source: { not: null } },
-      _sum: { quantity: true, amountKobo: true, feeKobo: true },
-      _count: true,
-    }),
-  ]);
-  const bySource = new Map(sales.map((s) => [s.source, s]));
-
   return (
     <div className="space-y-5">
       <EventToolHeader
@@ -32,12 +21,7 @@ export default async function ShareLinksPage({ params }: { params: Promise<{ id:
       <TrackingLinksPanel
         eventId={id}
         origin={siteUrl()}
-        initial={links.map((l) => ({
-          ...l,
-          orders: bySource.get(l.code)?._count ?? 0,
-          tickets: bySource.get(l.code)?._sum.quantity ?? 0,
-          revenueKobo: (bySource.get(l.code)?._sum.amountKobo ?? 0) - (bySource.get(l.code)?._sum.feeKobo ?? 0),
-        }))}
+        initial={await shareLinks(id)}
       />
     </div>
   );

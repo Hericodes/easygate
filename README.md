@@ -43,13 +43,15 @@ Demo accounts (password `password123`):
 | --- | --- |
 | Student | Browse events, buy tickets |
 | Door staff | Any account an organizer adds to an event: can scan guests in for that event only |
-| Organizer | Create, edit and cancel events (after an admin approves their application), sell tickets, scan guests in, add door staff, get paid |
-| Admin | Everything organizers can, plus the admin area: review events and organizer applications, change Student ↔ Organizer, look up and refund orders, record payouts, answer help requests, read the activity log |
+| Organizer | Create, edit and cancel events, sell tickets, scan guests in, add door staff, get paid |
+| Admin | Everything organizers can, plus the admin area: review events, verify organizers, change Student ↔ Organizer, look up and refund orders, send payouts, answer help requests, read the activity log |
 | Super admin | Everything admins can, plus add and remove admins |
 
-- Everyone signs up as a student. To sell tickets, a student applies at **/organizers/apply**; admins approve at **/admin/applications**.
-- **Every new event waits for review.** Organizers' events stay hidden until an admin approves them at **/admin/events**
-  (admins' own events go live straight away). Admins can also reject an event, or take a live one down, with a reason the organizer sees.
+- Everyone signs up as a student. Anyone can become an organizer at **/organizers/apply** and create an event straight away.
+- **A new organizer's events wait for review.** They stay hidden until an admin approves them at **/admin/events**. Events by
+  verified organizers and admins go live straight away. Admins can also reject an event, or take a live one down, with a reason the organizer sees.
+- **Verifying an organizer** (**/admin/applications**) means an admin has checked who they are: call or WhatsApp them, and match the
+  bank account's name. It gives them the Verified badge, and no payout can be marked paid without it.
 - Organizers can edit an event after it's approved. Admins see edited events under **Events → Edited** and can confirm or take them down.
   Changing the date, time or venue emails every ticket holder. Prices are locked once someone has bought.
 - The admin area is at **/admin**: Overview, Events, Organizers, Users, Orders, Payouts, Help requests and Activity
@@ -142,12 +144,14 @@ are refunded through the hub like new ones, and anyone charged without a ticket 
   reports `payment.refund_failed` (or a daily check finds it never arrived), the order shows **Retry refund** and the
   daily job tries again. A refund Avenz Lab makes from the hub's admin also voids the tickets here.
 - **Payouts (organiser requests, admin pays):** all ticket money lands in Avenz Lab's balance at the hub. Organizers add
-  a bank account at **/organizer/payouts** (the account name is checked with the bank through the hub), then request a
-  payout: minimum ₦1,000, only money from events that have **ended** (so cancelled events can still be refunded). The
+  a bank account at **/organizer/payouts** (the account name is checked with the bank through the hub) and a 4-digit
+  withdrawal PIN, then request a payout: minimum ₦1,000, everything from events that have **ended**, plus 70% of upcoming
+  events' ticket money for verified organizers (the rest covers refunds if the event is cancelled). The
   amount is set aside at once, so it can't be requested twice. An admin sends the money by bank transfer outside the
   app, then marks the request **Paid** with the transfer reference, or **Declines** it with a reason (the money goes back
-  to the balance). A paid payout the bank sends back can be marked **Returned by bank**. A new or changed bank account
-  can't receive payouts for 24 hours, and the organizer is emailed about every change and every step.
+  to the balance). A paid payout the bank sends back can be marked **Returned by bank**. For 24 hours after a bank account
+  is added or changed, admins are told to call the organizer before paying, and the organizer is emailed about every
+  change and every step.
   **Admin → Payouts** lists payout requests (oldest first, late ones flagged), what's held and what's available, and
   can also record money sent outside the app.
 
@@ -178,7 +182,9 @@ Without a key, emails are printed in the server log, and email confirmation isn'
   ⚠️ The policy pages are plain-language drafts written to match how the site works. Have a lawyer review them before launch.
 - **Errors:** friendly error pages; with Sentry set up, crashes are reported (no passwords, cookies or personal details).
 - **Search engines:** `/sitemap.xml` and `/robots.txt` are generated from the live events.
-- **Organizer applications:** students apply and admins approve or reject them.
+- **Promo codes:** a percentage or an amount off, with a number of uses, an end date and the ticket types it covers.
+- **Private and code-only events:** guests join with an invite link or an access code and register without an account. They get
+  a guest page with the meeting link and materials (files, links, notes), and reminders by email.
 - **Ticket history** (`/tickets/history`): every order (paid, failed, not completed) with amount, date and payment reference, plus total spent, tickets bought and events attended.
 - **Profile** (`/account`): profile photo, ticket stats, your next event, name/email/phone, sign-in methods and password, log out.
 - **Flyers:** organizers upload the event flyer (no links). Students see the whole flyer on event cards and the event page, and can open it full screen.
@@ -206,11 +212,14 @@ Login and signup return a `token`. Send it as `Authorization: Bearer <token>`. T
 | POST   | /api/auth/signup             | anyone    | `{name,email,password,campus?}` → `{token,user}`     |
 | POST   | /api/auth/login              | anyone    | `{email,password}` → `{token,user}`                  |
 | GET    | /api/auth/me                 | anyone    | current user or null                                 |
+| GET    | /api/home                    | anyone    | everything on the home page: popular, picks, events by type and a few numbers |
+| GET    | /api/campuses                | anyone    | the schools an event can be at                       |
 | POST   | /api/auth/forgot-password    | anyone    | `{email}` → emails a reset link                      |
 | POST   | /api/auth/reset-password     | anyone    | `{token,password}` → signs out other devices         |
 | POST   | /api/auth/verify-email       | logged in | sends a new confirmation link                        |
 | GET    | /api/events                  | anyone    | `?q=&category=&campus=&cursor=` → `{events,nextCursor}` |
-| GET    | /api/events/:slug            | anyone    | event + ticket types                                 |
+| GET    | /api/events/:slug            | anyone    | event + ticket types (not live yet: its organizer and admins only) |
+| GET    | /api/invites/:token          | anyone    | the event an invite link opens                       |
 | POST   | /api/events                  | organizer | create event with `ticketTypes[]` and optional `imageUrl` (from /api/uploads) |
 | POST   | /api/uploads                 | organizer | multipart `file` (flyer) → `{url}`                   |
 | GET    | /api/images/:id              | anyone    | an uploaded picture                                  |
@@ -219,35 +228,51 @@ Login and signup return a `token`. Send it as `Authorization: Bearer <token>`. T
 | GET    | /api/orders/:reference       | logged in | one order's status and ticket codes                  |
 | GET    | /api/orders                  | logged in | my order history + summary totals                    |
 | GET    | /api/tickets                 | logged in | my tickets with QR data URLs                         |
+| GET    | /api/tickets/:code           | logged in | one of my tickets in full, with its order and refund |
+| GET    | /api/transactions            | logged in | everything I've paid: orders and event fees          |
 | POST   | /api/tickets/:code/transfer  | logged in | `{email}`: send a ticket to a friend                 |
 | POST / DELETE | /api/events/:slug/save | logged in | save / unsave; GET /api/saved lists them             |
 | POST / DELETE | /api/organizers/:id/follow | logged in | follow / unfollow                                |
+| GET    | /api/account                 | logged in | my numbers, next event and sign-in methods           |
 | PATCH  | /api/account                 | logged in | `{name,email,phone?,campus?,bio?}`                   |
 | POST   | /api/account/password        | logged in | `{currentPassword,newPassword}`                      |
 | POST   | /api/checkin                 | organizer, door staff | `{eventId,code}` → VALID / ALREADY_USED / WRONG_EVENT / VOID / NOT_FOUND |
 | GET    | /api/organizer/events/:id/guests | organizer, door staff | offline guest list (hashed codes)          |
 | POST   | /api/checkin/sync            | organizer, door staff | `{eventId,scans:[{code,at}]}`: upload offline scans |
 | GET    | /api/scan/events             | logged in | events I can scan for (my own + door duty)           |
+| GET    | /api/organizer/dashboard    | organizer | totals, my events, fees still to pay and first steps |
+| GET    | /api/organizer/events/:id/overview | organizer | one event's status, sales, check-ins and tools  |
+| GET    | /api/organizer/events/:id/attendees | organizer | who has tickets                                |
+| GET / POST | /api/organizer/events/:id/registrations | organizer | a private or code-only event's guests (`?format=csv` for a spreadsheet); send a link again, or remove someone |
+| GET    | /api/organizer/events/:id/guest-preview | organizer | the guest page as guests see it             |
 | GET / PATCH | /api/organizer/events/:id | organizer | edit an event                                       |
 | POST   | /api/organizer/events/:id/cancel | organizer | `{reason}`: cancel and refund everyone           |
 | GET / POST / DELETE | /api/organizer/events/:id/staff | organizer | door staff: `{email}`; DELETE `?userId=` |
 | GET / POST / DELETE | /api/organizer/events/:id/links | organizer | tracking links: `{label}`; DELETE `?linkId=` |
 | GET / PUT | /api/organizer/payout-account | organizer | `{bankCode,accountNumber,lookupOnly?}`; banks from GET /api/banks |
-| GET / POST | /api/organizer/withdrawals | organizer | balance and history; withdraw `{amountNaira}` |
-| POST | /api/organizer/events/:id/activate | organizer | start the ₦500 free-event fee payment |
+| GET / POST | /api/organizer/withdrawals | organizer | balance and history; withdraw `{amountNaira,pin}` |
+| POST | /api/organizer/events/:id/activate | organizer | start the free-event fee payment |
+| GET  | /api/organizer/fees/:reference | organizer | how that payment went |
 | POST   | /api/support                 | anyone    | `{name,email,topic,reference?,message}`             |
 | GET    | /api/organizer-applications  | logged in | my latest application                                |
 | POST   | /api/organizer-applications  | logged in | `{orgName,phone,eventTypes,socialHandle?,message?}`  |
+| GET    | /api/admin/overview          | admin     | what's waiting, totals and recent payments           |
+| GET    | /api/admin/events, organizers, users, orders, support, activity | admin | the admin pages' lists: `?q=` and `status=` (users: `role=`, activity: `kind=`) |
+| POST   | /api/admin/events/:id        | admin     | `{action: "APPROVE" or "REJECT", note?}`             |
 | POST   | /api/admin/applications/:id  | admin     | `{action: "APPROVE" or "REJECT", note?}`             |
+| POST   | /api/admin/organizers/:id    | admin     | `{verified}`                                         |
+| POST   | /api/admin/users/:id         | admin     | `{role}`                                             |
 | POST   | /api/admin/orders/:id/refund | admin     | `{reason}`                                           |
-| GET / POST | /api/admin/payouts       | admin     | balances; record `{organizerId,amountNaira,reference?,note?}` |
+| POST   | /api/admin/orders/:id/refund-request | admin | `{approve,note?}`: answer a buyer's request       |
+| GET / POST | /api/admin/payouts       | admin     | requests and balances; record `{organizerId,amountNaira,reference?,note?}` |
+| PATCH  | /api/admin/payouts/:id       | admin     | `{action: "paid", reference}`, or `"decline"` or `"reversed"` with a `reason` |
+| POST   | /api/admin/support/:id       | admin     | `{status: "OPEN" or "CLOSED"}`                       |
 
 Too many attempts get `429` with a `Retry-After` header (login, sign-up, password reset, orders, transfers, help form).
 
 ## Not built yet
 
 - WhatsApp ticket delivery
-- Promo and discount codes
 
 ## Mobile app
 

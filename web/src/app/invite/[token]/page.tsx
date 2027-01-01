@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { inviteByToken, normalizeEmail } from "@/lib/guests";
+import { inviteByToken, myInviteRegistration } from "@/lib/guests";
 import { guestRegistration } from "@/lib/guest-orders";
-import { prisma } from "@/lib/db";
 import { guestPagePath } from "@/lib/guest-tokens";
 import GuestEventSummary, { GuestStateCard } from "@/components/GuestEventSummary";
 import GuestRegisterForm from "@/components/GuestRegisterForm";
@@ -45,17 +44,7 @@ export default async function InvitePage({
   const { state, ticketTypes } = await guestRegistration(event, user);
   const used = invite.kind === "PERSONAL" && invite.status === "USED";
   // Logged in as the account that registered, or with its verified email: straight to their guest page.
-  const mine =
-    used && user
-      ? await prisma.registration.findFirst({
-          where: {
-            inviteId: invite.id,
-            status: "CONFIRMED",
-            OR: [{ userId: user.id }, ...(user.emailVerifiedAt ? [{ email: normalizeEmail(user.email) }] : [])],
-          },
-          select: { id: true },
-        })
-      : null;
+  const mine = await myInviteRegistration(invite, user);
 
   return (
     <GuestEventSummary

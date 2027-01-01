@@ -1,10 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import QRCode from "qrcode";
-import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { hasEnded } from "@/lib/format";
-import { ASK_INCLUDE, canAskForRefund } from "@/lib/refund-requests";
+import { getTicketPage } from "@/lib/user-tickets";
 import QRCodeTicket from "@/components/QRCodeTicket";
 import RefundAskButton from "@/components/RefundAskButton";
 import SimpleCard from "@/components/SimpleCard";
@@ -18,26 +15,14 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
   const user = await getCurrentUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(`/tickets/${code}`)}`);
 
-  const ticket = await prisma.ticket.findUnique({
-    where: { code },
-    include: {
-      event: { select: { title: true, slug: true, venue: true, startsAt: true, endsAt: true, cancelledAt: true } },
-      ticketType: { select: { name: true } },
-      order: { include: ASK_INCLUDE },
-    },
-  });
-  // Only the ticket's owner can see it.
-  if (!ticket || ticket.userId !== user.id) {
-    // A ticket you sent to a friend: say where it went instead of "not found".
-    const sent = await prisma.ticketTransfer.findFirst({
-      where: { oldCode: code, fromUserId: user.id },
-      select: { createdAt: true, toUser: { select: { name: true } }, ticket: { select: { event: { select: { title: true } } } } },
-    });
-    if (!sent) notFound();
+  const page = await getTicketPage(user, code);
+  if (!page) notFound();
+  // A ticket you sent to a friend: say where it went instead of "not found".
+  if (page.sent) {
     return (
       <SimpleCard
         title="You sent this ticket"
-        text={`Your ${sent.ticket.event.title} ticket now belongs to ${sent.toUser.name}. Its old QR code no longer works.`}
+        text={`Your ${page.sent.title} ticket now belongs to ${page.sent.to}. Its old QR code no longer works.`}
       >
         <Link href="/tickets" className="btn-primary w-full py-3">
           My tickets
@@ -45,13 +30,8 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
       </SimpleCard>
     );
   }
-
-  const qr = await QRCode.toDataURL(ticket.code, { margin: 1, width: 480 });
-  const ended = hasEnded(ticket.event);
-  const valid = !ticket.checkedInAt && !ticket.voidedAt && !ended && !ticket.event.cancelledAt;
-  // Only the buyer can ask (someone who was sent the ticket didn't pay for it).
-  const order = ticket.order;
-  const canAsk = order.userId === user.id && canAskForRefund(order).ok;
+  const { ticket } = page;
+  const { valid, order } = ticket;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
@@ -64,15 +44,15 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
           <AlertIcon className="mt-0.5 h-5 w-5 shrink-0" />
           <p>
             <span className="font-semibold">This ticket was refunded and no longer works. </span>
-            {ticket.order.refundReason ? `${ticket.order.refundReason}.` : ""}
+            {ticket.refundReason ? `${ticket.refundReason}.` : ""}
           </p>
         </div>
       )}
 
       <QRCodeTicket
         code={ticket.code}
-        qr={qr}
-        holder={user.name}
+        qr={ticket.qr}
+        holder={ticket.holder}
         ticketType={ticket.ticketType.name}
         checkedInAt={ticket.checkedInAt}
         event={ticket.event}
@@ -96,17 +76,17 @@ export default async function TicketPage({ params }: { params: Promise<{ code: s
           <TransferTicket code={ticket.code} eventTitle={ticket.event.title} />
         </>
       )}
-      {valid && order.userId === user.id && order.refundAskStatus === "PENDING" && (
+      {valid && order?.refundAskStatus === "PENDING" && (
         <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
           You asked for a refund. We&apos;ll email you our answer; this ticket keeps working until then.
         </p>
       )}
-      {valid && order.userId === user.id && order.refundAskStatus === "DECLINED" && (
+      {valid && order?.refundAskStatus === "DECLINED" && (
         <p className="rounded-xl bg-sand/60 px-4 py-3 text-sm text-ink">
           Your refund request was declined{order.refundAskNote ? `: ${order.refundAskNote}` : "."} You can still send the ticket to a friend.
         </p>
       )}
-      {valid && canAsk && (
+      {valid && order?.canAskForRefund && (
         <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-4">
           <p className="text-sm text-amber-900">
             <span className="font-semibold">This event changed after you bought your ticket.</span> If you can&apos;t make it anymore, you

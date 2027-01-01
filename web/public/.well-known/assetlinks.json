@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.look4event.app",
+      "sha256_cert_fingerprints": [
+        "3C:C4:4A:E9:EA:51:E1:7B:17:55:7F:99:CB:AA:F0:0F:9D:28:7C:5B:03:6F:A5:31:75:E4:73:5A:8D:8A:0F:31"
+      ]
+    }
+  }
+]

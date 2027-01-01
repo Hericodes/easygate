@@ -32,7 +32,7 @@ const schema = z
 
 /**
  * Registers a guest for a private or code-only event, without an account (paid places need one).
- * { payUrl } when the place costs money: the browser goes there to pay.
+ * { payUrl, reference } when the place costs money: the browser goes there to pay.
  * { guestPath } on success: the browser goes straight to the guest page.
  * { checkEmail: true } when the email is already registered: the guest link is emailed again, never shown.
  */
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       await enforce(`order:${user.id}`, 20, 600, "Too many orders in a short time. Wait a few minutes and try again.");
       const purchase = await startGuestPurchase({ ...data, user, visitor: ip });
       if (purchase.kind === "already") return NextResponse.json({ guestPath: purchase.guestPath, already: true });
-      return NextResponse.json({ payUrl: await startCheckout({ ...purchase, user }) });
+      return NextResponse.json({ payUrl: await startCheckout({ ...purchase, user }), reference: purchase.order.reference });
     }
 
     if (!user && (!data.name || !data.email)) throw new UserError(!data.name ? "Enter your full name" : "Enter a valid email address", 422);

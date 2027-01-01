@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, UserError } from "@/lib/api";
 import { loadManagedEvent } from "@/lib/event-manage";
-import { addMaterial, organizerMaterials, removeMaterial, reorderMaterials, updateMaterial } from "@/lib/materials";
+import { addMaterial, filesEnabled, maxMaterialBytes, organizerMaterials, removeMaterial, reorderMaterials, updateMaterial } from "@/lib/materials";
 
 const item = z
   .object({
@@ -25,7 +25,10 @@ async function load(id: string) {
 }
 
 const reply = async (event: Awaited<ReturnType<typeof load>>) =>
-  NextResponse.json({ items: await organizerMaterials(event) }, { headers: { "Cache-Control": "private, no-store" } });
+  NextResponse.json(
+    { items: await organizerMaterials(event), filesEnabled: filesEnabled(), maxBytes: maxMaterialBytes() },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 
 /** The event's guest materials, for its organizer (or an admin). */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {

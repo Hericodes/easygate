@@ -5,31 +5,15 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { loadManagedEvent } from "@/lib/event-manage";
+import { shareLinks, shareLinkUrl } from "@/lib/event-tools";
 import { newLinkCode } from "@/lib/tracking";
 
-/** Tracking links for an event, with clicks, orders and revenue for each. */
+/** Share links for an event, with the clicks, tickets and earnings each one brought. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     await loadManagedEvent(id, await getCurrentUser());
-    const [links, sales] = await Promise.all([
-      prisma.trackingLink.findMany({ where: { eventId: id }, orderBy: { createdAt: "asc" } }),
-      prisma.order.groupBy({
-        by: ["source"],
-        where: { eventId: id, status: "PAID", source: { not: null } },
-        _sum: { quantity: true, amountKobo: true },
-        _count: true,
-      }),
-    ]);
-    const bySource = new Map(sales.map((s) => [s.source, s]));
-    return NextResponse.json({
-      links: links.map((l) => ({
-        ...l,
-        orders: bySource.get(l.code)?._count ?? 0,
-        tickets: bySource.get(l.code)?._sum.quantity ?? 0,
-        revenueKobo: bySource.get(l.code)?._sum.amountKobo ?? 0,
-      })),
-    });
+    return NextResponse.json({ links: await shareLinks(id) });
   } catch (err) {
     return handleError(err);
   }
@@ -46,7 +30,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const link = await prisma.trackingLink.create({ data: { eventId: id, label, code: newLinkCode() } });
-        return NextResponse.json({ link });
+        return NextResponse.json({ link: { ...link, url: shareLinkUrl(link.code), orders: 0, tickets: 0, revenueKobo: 0 } });
       } catch (err) {
         // A code clash is very unlikely; try another.
         if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002")) throw err;
