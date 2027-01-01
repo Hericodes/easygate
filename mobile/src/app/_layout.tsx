@@ -83,6 +83,7 @@ function RootStack({ introChecking }: { introChecking: boolean }) {
         <Stack.Screen name="orders" options={{ title: "Order history" }} />
         <Stack.Screen name="edit-profile" options={{ title: "Edit profile" }} />
         <Stack.Screen name="change-password" options={{ title: "Change password" }} />
+        <Stack.Screen name="delete-account" options={{ title: "Delete my account" }} />
         <Stack.Screen name="scanner/[eventId]" options={{ title: "Scan tickets" }} />
       </Stack.Protected>
     </Stack>

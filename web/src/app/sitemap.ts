@@ -10,11 +10,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const since = new Date(Date.now() - 90 * 24 * 3600e3);
   const events = await prisma.event.findMany({
     where: { status: "APPROVED", published: true, cancelledAt: null, access: { not: "PRIVATE" }, startsAt: { gte: since } },
-    select: { slug: true, createdAt: true, editedAt: true, organizerId: true, startsAt: true },
+    select: { slug: true, createdAt: true, editedAt: true, organizerId: true, startsAt: true, organizer: { select: { role: true } } },
     orderBy: { startsAt: "asc" },
     take: 5000,
   });
-  const organizers = [...new Set(events.map((e) => e.organizerId))];
+  const organizers = [...new Set(events.filter((e) => e.organizer.role !== "STUDENT").map((e) => e.organizerId))];
   const now = new Date();
 
   return [

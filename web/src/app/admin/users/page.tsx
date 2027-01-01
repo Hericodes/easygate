@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { NOT_DELETED } from "@/lib/deleted-account";
 import { requireAdmin } from "@/lib/admin";
 import { isSuperAdmin, ROLE_LABEL } from "@/lib/auth";
 import { timeAgo } from "@/lib/format";
@@ -38,6 +39,7 @@ export default async function AdminUsers({
 
   const users = await prisma.user.findMany({
     where: {
+      ...NOT_DELETED,
       ...(role === "ADMIN" ? { role: { in: ["ADMIN", "SUPER_ADMIN"] } } : role !== "ALL" ? { role } : {}),
       ...(q
         ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] }

@@ -239,6 +239,13 @@ export default async function AccountPage() {
               {user.passwordHash ? "Use at least 8 characters." : "Add a password to also log in with your email. Use at least 8 characters."}
             </p>
             <PasswordForm hasPassword={Boolean(user.passwordHash)} />
+
+            <div className="mt-8 border-t border-line pt-5">
+              <Link href="/delete-account" className="text-sm font-semibold text-red-600 hover:text-red-700">
+                Delete my account
+              </Link>
+              <p className="mt-0.5 text-sm text-muted">See what we remove and keep before you decide.</p>
+            </div>
           </section>
 
           <LogoutButton className="btn-ghost w-full py-3.5 text-red-600 lg:hidden" />

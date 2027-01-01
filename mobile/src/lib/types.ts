@@ -136,6 +136,15 @@ export type AccountResponse = {
   user: User & { phone: string | null; bio: string | null };
 };
 
+/** GET /api/account/delete: what has to happen first, what would be lost, and how to confirm it's you. */
+export type DeletionCheck = {
+  method: "password" | "code";
+  /** Partly hidden. */
+  email: string;
+  blockers: { text: string; href: string; label: string }[];
+  warnings: string[];
+};
+
 /** GET /api/scan/events */
 export type ScanEvent = {
   id: string;

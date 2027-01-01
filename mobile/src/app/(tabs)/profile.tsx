@@ -132,6 +132,11 @@ export default function ProfileScreen() {
       <AboutLinks />
 
       <Button title="Log out" variant="danger" onPress={logOut} />
+      {user.id ? (
+        <Link href="/delete-account" style={{ alignSelf: "center", padding: space.sm }} accessibilityRole="link">
+          <Text style={{ color: colors.muted, fontFamily: fonts.medium, textDecorationLine: "underline" }}>Delete my account</Text>
+        </Link>
+      ) : null}
 
       <Muted style={{ textAlign: "center", fontSize: 12 }}>
         Creating and managing events is on the website: {API_URL.replace(/^https?:\/\//, "")}

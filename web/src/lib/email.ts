@@ -1,3 +1,4 @@
+import { isDeletedEmail } from "./deleted-account";
 import { SITE, siteUrl } from "./site";
 
 /**
@@ -37,6 +38,7 @@ async function failure(res: Response): Promise<SendResult> {
 }
 
 async function sendOne(email: Email): Promise<SendResult> {
+  if (isDeletedEmail(email.to)) return { ok: true }; // the account is gone: nobody to tell
   try {
     const res = await fetch(`${RESEND}/emails`, { method: "POST", headers: headers(), body: JSON.stringify(body(email)) });
     return res.ok ? { ok: true } : await failure(res);
@@ -48,6 +50,7 @@ async function sendOne(email: Email): Promise<SendResult> {
 
 /** Sends one email. Never throws: a failed email must not break the action that triggered it. */
 export async function sendEmail(email: Email): Promise<boolean> {
+  if (isDeletedEmail(email.to)) return true;
   if (!emailEnabled()) {
     console.log(`\n[email to ${email.to}] ${email.subject}\n${email.text}\n`);
     return false;
@@ -67,6 +70,12 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function sendEmails(emails: Email[]): Promise<SendResult[]> {
   if (!emails.length) return [];
+  const live = emails.filter((e) => !isDeletedEmail(e.to));
+  if (live.length < emails.length) {
+    // Deleted accounts count as done; the rest keep their places.
+    const sent = await sendEmails(live);
+    return emails.map((e) => (isDeletedEmail(e.to) ? { ok: true } : sent.shift()!));
+  }
   if (!emailEnabled()) {
     for (const e of emails) console.log(`\n[email to ${e.to}] ${e.subject}\n${e.text}\n`);
     return emails.map(() => ({ ok: true }));

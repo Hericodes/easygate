@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy policy · Look4Event" };
 // Plain-language draft matching what the code collects. Have a lawyer check it against the Nigeria Data Protection Act 2023.
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="22 December 2026">
+    <LegalPage title="Privacy policy" updated="1 January 2027">
       <p>
         This explains what personal information {SITE.legalName} collects through {SITE.name}, why, and what you can do
         about it. We follow the Nigeria Data Protection Act 2023.
@@ -51,13 +51,14 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <p>
         Account details for as long as you have an account. Orders and payment records for up to 6 years, for tax and
-        accounting. Support messages for 2 years. When you ask us to delete your account we remove or anonymise the rest.
+        accounting. Support messages for 2 years. When you <Link href="/delete-account">delete your account</Link>, we remove your personal details and keep
+        these records without your name or email.
       </p>
 
       <h2>Your rights</h2>
       <p>
-        You can see and correct most of your details on your <Link href="/account">profile</Link>. You can also ask us for a
-        copy of your data, to delete it, or to stop using it, and you can complain to the Nigeria Data Protection
+        You can see and correct most of your details on your <Link href="/account">profile</Link>. You can <Link href="/delete-account">delete your
+        account</Link> yourself. You can also ask us for a copy of your data or to stop using it, and you can complain to the Nigeria Data Protection
         Commission. Write to <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>; we answer within 30 days.
       </p>
 

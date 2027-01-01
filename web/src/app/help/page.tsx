@@ -54,6 +54,15 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     ),
   },
   {
+    q: "How do I delete my account?",
+    a: (
+      <>
+        Open <Link href="/delete-account">Delete your account</Link>, or in the app open Profile, then <em>Delete my account</em>.
+        The page says what we remove and what we have to keep.
+      </>
+    ),
+  },
+  {
     q: "How do I host an event and get paid?",
     a: (
       <>

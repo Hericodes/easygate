@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { NOT_DELETED } from "@/lib/deleted-account";
 import { requireAdmin } from "@/lib/admin";
 import { eventDate, money, timeAgo } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
@@ -24,8 +25,8 @@ export default async function AdminOverview() {
 
   const [users, newUsers, organizers, liveEvents, tickets, checkedIn, revenue, pendingEvents, pendingApps, recentOrders] =
     await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+      prisma.user.count({ where: NOT_DELETED }),
+      prisma.user.count({ where: { createdAt: { gte: weekAgo }, ...NOT_DELETED } }),
       prisma.user.count({ where: { role: "ORGANIZER" } }),
       prisma.event.count({ where: { status: "APPROVED", startsAt: { gte: new Date() } } }),
       prisma.ticket.count(),

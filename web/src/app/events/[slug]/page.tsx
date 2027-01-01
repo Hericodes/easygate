@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { prisma } from "@/lib/db";
+import { DELETED_NAME } from "@/lib/deleted-account";
 import { getCurrentUser, isAdmin, isVerifiedOrganizer } from "@/lib/auth";
 import { imageIdFromUrl } from "@/lib/images";
 import { availability, categoryMeta, dateParts, lowestPrice, naira } from "@/lib/format";
@@ -174,25 +175,31 @@ export default async function EventPage({
           <h1 className="mt-3 text-4xl font-medium leading-[1.05] sm:text-5xl">{event.title}</h1>
 
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Link href={`/organizers/${event.organizer.id}`} className="group flex min-w-0 items-center gap-3">
-              <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
-              <p className="text-sm text-muted">
-                by <span className="font-semibold text-ink group-hover:text-brand-600">{event.organizer.name}</span>
-                {isVerifiedOrganizer(event.organizer) && (
-                  <span className="ml-2 inline-flex items-center gap-1 text-accent">
-                    <ShieldCheckIcon className="h-4 w-4" /> Verified
-                  </span>
+            {event.organizer.name === DELETED_NAME ? (
+              <p className="text-sm text-muted">The organizer has closed their account.</p>
+            ) : (
+              <>
+                <Link href={`/organizers/${event.organizer.id}`} className="group flex min-w-0 items-center gap-3">
+                  <Avatar name={event.organizer.name} src={event.organizer.avatarUrl} size="sm" />
+                  <p className="text-sm text-muted">
+                    by <span className="font-semibold text-ink group-hover:text-brand-600">{event.organizer.name}</span>
+                    {isVerifiedOrganizer(event.organizer) && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-accent">
+                        <ShieldCheckIcon className="h-4 w-4" /> Verified
+                      </span>
+                    )}
+                  </p>
+                </Link>
+                {user?.id !== event.organizerId && (
+                  <FollowButton
+                    organizerId={event.organizer.id}
+                    initial={Boolean(following)}
+                    loggedIn={Boolean(user)}
+                    followers={event.organizer._count.followers}
+                    compact
+                  />
                 )}
-              </p>
-            </Link>
-            {user?.id !== event.organizerId && (
-              <FollowButton
-                organizerId={event.organizer.id}
-                initial={Boolean(following)}
-                loggedIn={Boolean(user)}
-                followers={event.organizer._count.followers}
-                compact
-              />
+              </>
             )}
           </div>
 

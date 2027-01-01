@@ -97,7 +97,8 @@ code off builds that can't run it. Installing the new build over the old one kee
 - **Organizer page:** photo, bio, verified badge, followers, follow button and events.
 - **Saved:** saved events and the organizers you follow.
 - **Profile:** edit photo, name, email, phone and bio, change password (the app keeps the new token the API returns), resend
-  the email confirmation link, log out.
+  the email confirmation link, log out, and delete the account (with the password, or an emailed code for Google accounts; the
+  rules are in `web/src/lib/delete-account.ts`).
 - **Scan** (only shown to organizers and door staff with events to scan): pick an event, then scan QR codes with the
   camera or type a code. Works offline like the website's scanner: download the guest list (ticket codes are SHA-256
   hashed), scans are decided on the phone and queued, then uploaded when the connection returns. Check-ins the server
@@ -127,5 +128,6 @@ src/
 ## Not built yet
 
 - **Push notifications** (e.g. event reminders, "your ticket was sent to you").
-- **Store release.** Needs Google Play and Apple developer accounts, and "Delete my account" in the app (both stores ask for it).
+- **Store release.** Needs Google Play and Apple developer accounts. Google Play also asks for a web address for deleting an
+  account: https://look4event.com/delete-account.
 - Organizer tools (creating events, sales dashboard, payouts), and the organizer application stay on the website.

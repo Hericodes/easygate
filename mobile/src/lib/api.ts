@@ -7,6 +7,7 @@ import type {
   AccountUpdate,
   AuthUser,
   CheckinResult,
+  DeletionCheck,
   CreateOrderResponse,
   OrderQuote,
   EventResponse,
@@ -120,6 +121,11 @@ export const api = {
       method: "POST",
       body: { currentPassword: currentPassword || undefined, newPassword },
     }),
+  deletionCheck: () => request<DeletionCheck>("/api/account/delete"),
+  sendDeletionCode: () => request<{ sentTo: string }>("/api/account/delete/code", { method: "POST" }),
+  /** Deletes the account for good. */
+  deleteAccount: (proof: { password?: string; code?: string }) =>
+    request<{ ok: true }>("/api/account/delete", { method: "POST", body: proof, timeoutMs: 45_000 }),
 
   // Events
   events: (params: { q?: string; category?: string; cursor?: string | null }) => {
