@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { CATEGORIES } from "./format";
+import { CATEGORIES, money } from "./format";
+import { MIN_PAYMENT_KOBO } from "./promo";
 
 /** What organizers send to create or edit an event (POST /api/events, PATCH /api/organizer/events/:id). */
 export const ticketTypeInput = z.object({
@@ -42,8 +43,13 @@ export const eventInput = z.object({
   registrationClosesAt: z.preprocess((v) => (v === null || v === "" ? null : v), z.coerce.date().nullable().optional()),
 }).superRefine((d, ctx) => {
   if (d.access === "PUBLIC" && d.venue.length < 2) ctx.addIssue({ code: "custom", path: ["venue"], message: "Enter the venue" });
+  // Private and code-only events: every place is free, or every place is paid.
   if (d.access !== "PUBLIC" && d.ticketTypes.some((t) => t.priceNaira > 0)) {
-    ctx.addIssue({ code: "custom", path: ["ticketTypes"], message: "Private and code-only events are free to join for now" });
+    if (d.ticketTypes.some((t) => t.priceNaira === 0)) {
+      ctx.addIssue({ code: "custom", path: ["ticketTypes"], message: "Make every place free, or give every place a price" });
+    } else if (d.ticketTypes.some((t) => toKobo(t.priceNaira) < MIN_PAYMENT_KOBO)) {
+      ctx.addIssue({ code: "custom", path: ["ticketTypes"], message: `The lowest price is ${money(MIN_PAYMENT_KOBO)}. Use 0 for free.` });
+    }
   }
   if (d.registrationClosesAt && d.endsAt && d.registrationClosesAt > d.endsAt) {
     ctx.addIssue({ code: "custom", path: ["registrationClosesAt"], message: "Registration has to close before the event ends" });

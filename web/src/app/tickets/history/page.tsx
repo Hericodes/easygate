@@ -112,9 +112,13 @@ export default async function TransactionsPage() {
                             <Amount t={t} />
                           </div>
                           <div className="flex items-start justify-between gap-3">
-                            <Link href={`/events/${t.event.slug}`} className="truncate text-sm text-ink/80 hover:text-brand-600">
-                              {t.event.title}
-                            </Link>
+                            {t.event.hidden ? (
+                              <span className="truncate text-sm text-ink/80">{t.event.title}</span>
+                            ) : (
+                              <Link href={`/events/${t.event.slug}`} className="truncate text-sm text-ink/80 hover:text-brand-600">
+                                {t.event.title}
+                              </Link>
+                            )}
                             {chip && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${chip.cls}`}>{chip.label}</span>}
                           </div>
                           <p className="mt-0.5 text-xs text-muted">

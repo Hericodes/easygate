@@ -183,6 +183,7 @@ export default async function ManageEventPage({
           materials={materialCount}
           registration={registrationState(event, event.ticketTypes)}
           closesAt={event.registrationClosesAt}
+          earningsKobo={hasPaidTickets ? earnings : null}
         />
       ) : (
       <>
@@ -292,6 +293,7 @@ function OnlineTools({
   materials,
   registration,
   closesAt,
+  earningsKobo,
 }: {
   id: string;
   access: string;
@@ -304,6 +306,8 @@ function OnlineTools({
   materials: number;
   registration: keyof typeof REGISTRATION_LABEL;
   closesAt: Date | null;
+  /** What the organizer has earned; null when places are free. */
+  earningsKobo: number | null;
 }) {
   const tool = (path: string) => `/organizer/events/${id}/${path}`;
   const accessSummary =
@@ -318,17 +322,20 @@ function OnlineTools({
           : "Invite guests by email";
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
+      <div className={`grid grid-cols-2 gap-3 lg:gap-4 ${earningsKobo === null ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
         <StatTile label="Registered" value={guests.toLocaleString()} hint={`of ${limit.toLocaleString()} places`} icon={<UsersIcon className="h-5 w-5" />} />
         <StatTile label="Places left" value={Math.max(0, limit - guests).toLocaleString()} icon={<TicketIcon className="h-5 w-5" />} delay={70} />
         <StatTile
-          className="col-span-2 lg:col-span-1"
+          className={earningsKobo === null ? "col-span-2 lg:col-span-1" : undefined}
           label="Registration"
           value={REGISTRATION_LABEL[registration]}
           hint={registration === "open" && closesAt ? `closes ${eventDate(closesAt)}` : undefined}
           icon={<GlobeIcon className="h-5 w-5" />}
           delay={140}
         />
+        {earningsKobo !== null && (
+          <StatTile label="Your earnings" value={money(earningsKobo)} hint="the full price of every place sold" icon={<TrendingUpIcon className="h-5 w-5" />} delay={210} />
+        )}
       </div>
       <section aria-label="Event tools" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <ToolCard

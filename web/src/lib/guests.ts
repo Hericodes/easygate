@@ -8,7 +8,8 @@ import { guestPagePath, hashGuestToken, invitePath, looksLikeGuestToken, newRowI
 
 /**
  * Guests of private and code-only events. These events are always online; guests register with name and email
- * (no account) and get a private guest page with the meeting link. Rules:
+ * (no account) and get a private guest page with the meeting link. Paid places go through lib/guest-orders.ts
+ * instead and need an account. Rules:
  *  - PRIVATE events are only reachable through an invite link; anything wrong with the link shows the same
  *    "This event is not available" page, revealing nothing.
  *  - Opening a link never uses it up (email and chat apps open links to build previews); registering does.
@@ -72,7 +73,7 @@ export function registrationState(e: EventForGuests, ticketTypes: readonly { qua
   return "open";
 }
 
-const STATE_MESSAGE: Record<Exclude<RegistrationState, "open">, string> = {
+export const STATE_MESSAGE: Record<Exclude<RegistrationState, "open">, string> = {
   cancelled: "This event has been cancelled.",
   ended: "This event has ended.",
   closed: "Registration has closed.",
@@ -120,7 +121,7 @@ export async function codeEventBySlug(slug: string) {
 const codeTriesKey = (eventId: string, visitor: string) => `code:${eventId}:${visitor}`;
 
 /** Throws while the visitor has to wait after too many wrong codes. */
-async function checkCodeLock(eventId: string, visitor: string) {
+export async function checkCodeLock(eventId: string, visitor: string) {
   const row = await prisma.rateLimit.findUnique({ where: { key: codeTriesKey(eventId, visitor) } });
   if (row && row.resetAt > new Date() && row.count >= codeMaxTries()) {
     const secs = Math.ceil((row.resetAt.getTime() - Date.now()) / 1000);
@@ -128,23 +129,28 @@ async function checkCodeLock(eventId: string, visitor: string) {
   }
 }
 
-const countWrongCode = (eventId: string, visitor: string) => hit(codeTriesKey(eventId, visitor), codeMaxTries(), codeWaitMinutes() * 60);
+export const countWrongCode = (eventId: string, visitor: string) => hit(codeTriesKey(eventId, visitor), codeMaxTries(), codeWaitMinutes() * 60);
 
 /** Checks a code against the event, in or out of a transaction. Throws the message the guest sees. */
-async function usableCode(db: Prisma.TransactionClient | typeof prisma, eventId: string, raw: string) {
+export async function usableCode(db: Prisma.TransactionClient | typeof prisma, eventId: string, raw: string) {
   const code = normalizeAccessCode(raw);
   const row = ACCESS_CODE_PATTERN.test(code) ? await db.accessCode.findUnique({ where: { eventId_code: { eventId, code } } }) : null;
   if (!row) throw new WrongCodeError("That code isn't right. Check it and try again.");
   if (!row.active) throw new WrongCodeError("This code isn't working right now. Ask the organizer for a new one.");
   if (row.endsAt && row.endsAt <= new Date()) throw new WrongCodeError("This code has expired. Ask the organizer for a new one.");
   if (row.maxUses !== null) {
-    const used = await db.registration.count({ where: { accessCodeId: row.id, status: "CONFIRMED" } });
+    // People paying right now count too, so a limited code can't be oversold.
+    const [registered, paying] = await Promise.all([
+      db.registration.count({ where: { accessCodeId: row.id, status: "CONFIRMED" } }),
+      db.order.count({ where: { accessCodeId: row.id, status: "PENDING", expiresAt: { gt: new Date() } } }),
+    ]);
+    const used = registered + paying;
     if (used >= row.maxUses) throw new WrongCodeError("This code has been used up. Ask the organizer for a new one.");
   }
   return row;
 }
 
-class WrongCodeError extends UserError {
+export class WrongCodeError extends UserError {
   constructor(message: string) {
     super(message, 400);
   }
@@ -237,7 +243,7 @@ async function registerFor(eventId: string, input: RegisterInput & { inviteId: s
         ? event.ticketTypes.find((t) => t.id === input.ticketTypeId)
         : [...event.ticketTypes].sort((a, b) => a.priceKobo - b.priceKobo)[0];
       if (!ticketType) throw new UserError("Choose a ticket");
-      if (ticketType.priceKobo > 0) throw new UserError("Paid registration isn't available yet");
+      if (ticketType.priceKobo > 0) throw new UserError("This event isn't free. Log in and pay to register.", 402);
 
       let accessCodeId: string | null = null;
       if (input.inviteId) {

@@ -235,6 +235,14 @@ model Order {
   ticketTypeId String
   ticketType   TicketType @relation(fields: [ticketTypeId], references: [id])
 
+  // Paid places at private and code-only events: the invite or code the guest paid with, and the registration
+  // created once it's paid (they have no tickets).
+  inviteId     String?
+  invite       EventInvite?  @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+  accessCodeId String?
+  accessCode   AccessCode?   @relation(fields: [accessCodeId], references: [id], onDelete: SetNull)
+  registration Registration?
+
   tickets Ticket[]
 
   @@index([eventId, status])
@@ -242,6 +250,8 @@ model Order {
   @@index([status, expiresAt])
   @@index([refundAskStatus])
   @@index([promoCodeId, status])
+  @@index([inviteId])
+  @@index([accessCodeId, status])
 }
 
 model Ticket {
@@ -492,6 +502,7 @@ model EventInvite {
   eventId       String
   event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
   registrations Registration[]
+  orders        Order[]
 
   @@index([eventId, kind, status])
 }
@@ -508,6 +519,7 @@ model AccessCode {
   eventId       String
   event         Event          @relation(fields: [eventId], references: [id], onDelete: Cascade)
   registrations Registration[]
+  orders        Order[]
 
   @@unique([eventId, code])
 }
@@ -536,6 +548,10 @@ model Registration {
   // also show for an account whose verified email matches.
   userId       String?
   user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // The order that paid for it; empty for free registrations.
+  orderId      String?      @unique
+  order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   emails GuestEmail[]
 

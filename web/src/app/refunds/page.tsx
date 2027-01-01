@@ -44,6 +44,14 @@ export default function RefundsPage() {
       </p>
       <p>Tickets that have already been scanned at the gate are not normally refunded.</p>
 
+      <h2>Private and code-only online events</h2>
+      <p>
+        If you paid for a place at one of these, the same rules apply: you&apos;re refunded automatically if the event is
+        cancelled, and you can ask for a refund if the start time changes. If the organizer removes you from the guest list
+        before the event ends, you&apos;re refunded in full. Once a refund starts, your guest page and the meeting link stop
+        working.
+      </p>
+
       <h2>How long it takes</h2>
       <p>
         Once a refund is approved we send it to our payment partner immediately. Your bank usually shows it within 10 working days.

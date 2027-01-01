@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { syncPayment } from "@/lib/payments";
 import { isActivationReference } from "@/lib/activation";
+import { notPaidPath, paidPath, refundedError } from "@/lib/guest-orders";
 
 /**
  * The Avenz hub sends the buyer back here after its checkout (?product_ref=…&status=success|pending|failed|cancelled).
@@ -31,17 +32,17 @@ export async function GET(req: Request) {
 
     const order = await prisma.order.findUnique({ where: { reference } });
     if (!order) return back("/tickets?error=order-not-found");
-    if (order.status === "PAID") return back(`/tickets?ref=${reference}`);
+    if (order.status === "PAID") return back(await paidPath(reference));
 
     const outcome = await syncPayment(reference, { gaveUp });
     if (outcome.kind === "paid") {
       const r = outcome.result;
-      if (r.ok) return back(`/tickets?ref=${reference}`);
-      return back(`/tickets?error=${"reason" in r && r.reason === "cancelled" ? "event-cancelled" : "sold-out"}`);
+      if (r.ok) return back(await paidPath(reference));
+      return back(`/tickets?error=${refundedError("reason" in r ? r.reason : "")}`);
     }
     // Still being confirmed (e.g. a bank transfer): the ticket appears as soon as the hub's webhook arrives.
     if (outcome.kind === "pending" && !gaveUp) return back("/tickets?error=verify-failed");
-    return back("/tickets?error=payment-failed");
+    return back(await notPaidPath(reference));
   } catch (err) {
     console.error("PAYMENT RETURN CHECK FAILED", reference, err instanceof Error ? `${err.name}: ${err.message}` : err);
     return back("/tickets?error=verify-failed");

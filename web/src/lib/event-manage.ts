@@ -134,7 +134,8 @@ export async function updateEvent(eventId: string, user: SessionUser, data: Even
   await prisma.$transaction(async (tx) => {
     for (const t of removed) {
       const orders = await tx.order.count({ where: { ticketTypeId: t.id } });
-      if (orders > 0) {
+      const regs = await tx.registration.count({ where: { ticketTypeId: t.id } });
+      if (orders + regs > 0) {
         throw new UserError(`“${t.name}” has orders, so it can't be removed. Lower its quantity to stop selling it.`);
       }
       await tx.ticketType.delete({ where: { id: t.id } });

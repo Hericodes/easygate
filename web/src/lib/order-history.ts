@@ -6,7 +6,7 @@ export async function getOrderHistory(userId: string) {
     where: { userId },
     orderBy: { createdAt: "desc" },
     include: {
-      event: { select: { title: true, slug: true, venue: true, startsAt: true, cancelledAt: true, majorChangeAt: true } },
+      event: { select: { title: true, slug: true, access: true, venue: true, startsAt: true, cancelledAt: true, majorChangeAt: true } },
       ticketType: { select: { name: true } },
       tickets: { select: { checkedInAt: true, userId: true } },
     },

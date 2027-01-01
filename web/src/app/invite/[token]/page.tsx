@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { inviteByToken, normalizeEmail, registrationState } from "@/lib/guests";
+import { inviteByToken, normalizeEmail } from "@/lib/guests";
+import { guestRegistration } from "@/lib/guest-orders";
 import { prisma } from "@/lib/db";
 import { guestPagePath } from "@/lib/guest-tokens";
 import GuestEventSummary, { GuestStateCard } from "@/components/GuestEventSummary";
@@ -29,18 +30,29 @@ const STATE = {
  * A private event's invite link. Opening it doesn't use it up (chat apps open links to build previews); only
  * registering does. Anything wrong with the link shows "This event is not available" and nothing else.
  */
-export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function InvitePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ payment?: string }>;
+}) {
   const { token } = await params;
+  const { payment } = await searchParams;
   const [invite, user] = await Promise.all([inviteByToken(token), getCurrentUser()]);
   if (!invite) notFound();
   const event = invite.event;
-  const state = registrationState(event, event.ticketTypes);
+  const { state, ticketTypes } = await guestRegistration(event, user);
   const used = invite.kind === "PERSONAL" && invite.status === "USED";
-  // Logged in with the verified email that registered: straight to their guest page.
+  // Logged in as the account that registered, or with its verified email: straight to their guest page.
   const mine =
-    used && user?.emailVerifiedAt
+    used && user
       ? await prisma.registration.findFirst({
-          where: { inviteId: invite.id, status: "CONFIRMED", email: normalizeEmail(user.email) },
+          where: {
+            inviteId: invite.id,
+            status: "CONFIRMED",
+            OR: [{ userId: user.id }, ...(user.emailVerifiedAt ? [{ email: normalizeEmail(user.email) }] : [])],
+          },
           select: { id: true },
         })
       : null;
@@ -72,7 +84,8 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
           account={user ? { name: user.name, email: user.email, verified: Boolean(user.emailVerifiedAt) } : null}
           needsAccount={event.guestsNeedAccount}
           returnTo={`/invite/${token}`}
-          ticketTypes={event.ticketTypes.map((t) => ({ id: t.id, name: t.name, left: t.quantity - t.sold - t.held }))}
+          ticketTypes={ticketTypes}
+          paymentFailed={payment === "failed"}
         />
       )}
     </GuestEventSummary>

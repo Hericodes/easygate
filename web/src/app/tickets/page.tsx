@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 const ERRORS: Record<string, string> = {
   "payment-failed": "Payment didn't go through. You haven't been charged for any tickets.",
   "sold-out": "Tickets sold out while you were paying. We're refunding you in full automatically; it usually shows in 3 to 10 working days.",
+  "already-registered": "You already had a place at this event, so we're refunding this payment in full automatically.",
   "event-cancelled": "This event was cancelled while you were paying. We're refunding you in full automatically.",
   "verify-failed": "We couldn't confirm your payment yet. If you were charged, your ticket will appear here shortly.",
   "order-not-found": "We couldn't find that order.",

@@ -5,6 +5,7 @@ import { UserError } from "./api";
 import { needsEmailVerification, type SessionUser } from "./auth";
 import { priceOrder, usablePromo } from "./promo";
 import { eventEndMs } from "./format";
+import { newRowId, tokenHashFor } from "./guest-tokens";
 import { AvenzRejectedError, avenzEnabled, getAvenzPayment, refundAvenzPayment } from "./avenz";
 
 /**
@@ -58,7 +59,7 @@ export async function expireStaleHolds(ticketTypeId?: string, db: Tx | typeof pr
 }
 
 /** Takes `quantity` seats into `column` only if that many are left. Atomic: true if it worked. */
-async function takeSeats(tx: Tx, ticketTypeId: string, quantity: number, column: "held" | "sold") {
+export async function takeSeats(tx: Tx, ticketTypeId: string, quantity: number, column: "held" | "sold") {
   const col = Prisma.raw(`"${column}"`);
   const n = await tx.$executeRaw`
     UPDATE "TicketType" SET ${col} = ${col} + ${quantity}
@@ -76,6 +77,61 @@ async function issueTickets(tx: Tx, order: { id: string; userId: string; eventId
       ticketTypeId: order.ticketTypeId,
     })),
   });
+}
+
+type GuestOrder = { id: string; status: string; userId: string; eventId: string; ticketTypeId: string; inviteId: string | null; accessCodeId: string | null };
+
+const guestEmail = (user: { email: string }) => user.email.trim().toLowerCase();
+
+/**
+ * Before a guest's payment is accepted (private and code-only events): why they can't have the place after all,
+ * or null. Takes the same locks as lib/guest-orders.ts, in the same order.
+ */
+async function guestBlocked(tx: Tx, order: GuestOrder, user: { email: string }) {
+  const email = guestEmail(user);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`reg:${order.eventId}:${email}`}))`;
+  const existing = await tx.registration.findFirst({ where: { eventId: order.eventId, OR: [{ email }, { userId: order.userId }] }, select: { id: true } });
+  if (existing) return "already-registered" as const;
+  if (order.inviteId) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`invite:${order.inviteId}`}))`;
+    const invite = await tx.eventInvite.findUnique({ where: { id: order.inviteId } });
+    if (invite?.kind === "PERSONAL" && invite.status === "USED") return "sold-out" as const;
+  }
+  // Paid after the hold ran out: someone else may have taken the code's last use since.
+  if (order.accessCodeId && order.status !== "PENDING") {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`access-code:${order.accessCodeId}`}))`;
+    const code = await tx.accessCode.findUnique({ where: { id: order.accessCodeId } });
+    if (code && code.maxUses !== null) {
+      const [used, paying] = await Promise.all([
+        tx.registration.count({ where: { accessCodeId: code.id, status: "CONFIRMED" } }),
+        tx.order.count({ where: { accessCodeId: code.id, status: "PENDING", expiresAt: { gt: new Date() } } }),
+      ]);
+      if (used + paying >= code.maxUses) return "sold-out" as const;
+    }
+  }
+  return null;
+}
+
+/** A paid guest's registration: this is what opens their guest page and the meeting link. */
+async function registerPaidGuest(tx: Tx, order: GuestOrder, user: { name: string; email: string }) {
+  const id = newRowId();
+  await tx.registration.create({
+    data: {
+      id,
+      tokenHash: tokenHashFor("guest", id),
+      name: user.name,
+      email: guestEmail(user),
+      eventId: order.eventId,
+      ticketTypeId: order.ticketTypeId,
+      inviteId: order.inviteId,
+      accessCodeId: order.accessCodeId,
+      userId: order.userId,
+      orderId: order.id,
+    },
+  });
+  if (order.inviteId) {
+    await tx.eventInvite.updateMany({ where: { id: order.inviteId, kind: "PERSONAL", status: "ACTIVE" }, data: { status: "USED", usedAt: new Date() } });
+  }
 }
 
 /** True once an event is over for selling purposes (same rule as hasEnded). */
@@ -176,7 +232,7 @@ export async function createOrder(input: {
 
 export type FulfilResult =
   | { ok: true; newlyPaid: boolean; orderId: string }
-  | { ok: false; reason: "not-found" | "underpaid" | "refunded" | "sold-out" | "cancelled"; orderId?: string; needsRefund: boolean };
+  | { ok: false; reason: "not-found" | "underpaid" | "refunded" | "sold-out" | "cancelled" | "already-registered"; orderId?: string; needsRefund: boolean };
 
 /**
  * Marks an order paid and issues its tickets. Idempotent: safe to call from both the hub
@@ -186,7 +242,7 @@ export async function fulfillOrder(reference: string, paidAmountKobo?: number): 
   return prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { reference },
-      include: { event: { select: { cancelledAt: true } } },
+      include: { event: { select: { cancelledAt: true, access: true } }, user: { select: { name: true, email: true } } },
     });
     if (!order) return { ok: false, reason: "not-found", needsRefund: false };
     if (order.status === "PAID") return { ok: true, newlyPaid: false, orderId: order.id };
@@ -213,6 +269,24 @@ export async function fulfillOrder(reference: string, paidAmountKobo?: number): 
       return { ok: false, reason: "cancelled", orderId: order.id, needsRefund: true };
     }
 
+    // Private and code-only events: a guest registration instead of tickets, one per person.
+    const guest = order.event.access !== "PUBLIC";
+    if (guest) {
+      const blocked = await guestBlocked(tx, order, order.user);
+      if (blocked) {
+        // The webhook and the buyer's return can arrive together: the other one may have just finished this order.
+        const fresh = await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { status: true } });
+        if (fresh.status === "PAID") return { ok: true, newlyPaid: false, orderId: order.id };
+        if (fresh.status === "REFUNDED" || fresh.status === "REFUND_PENDING") return { ok: false, reason: "refunded", orderId: order.id, needsRefund: false };
+        await releaseIfHeld("REFUND_PENDING", {
+          paidAt: new Date(),
+          refundReason: blocked === "already-registered" ? "You already had a place at this event" : "The place was taken before the payment finished",
+        });
+        return { ok: false, reason: blocked, orderId: order.id, needsRefund: true };
+      }
+    }
+    const issue = () => (guest ? registerPaidGuest(tx, order, order.user) : issueTickets(tx, order));
+
     // Normal case: the seats were held for this order. Move them from held to sold.
     const claimed = await tx.order.updateMany({
       where: { id: order.id, status: "PENDING" },
@@ -223,14 +297,14 @@ export async function fulfillOrder(reference: string, paidAmountKobo?: number): 
         where: { id: order.ticketTypeId },
         data: { held: { decrement: order.quantity }, sold: { increment: order.quantity } },
       });
-      await issueTickets(tx, order);
+      await issue();
       return { ok: true, newlyPaid: true, orderId: order.id };
     }
 
     // The hold had already ended (expired or marked failed). Take fresh seats if there are any.
     if (await takeSeats(tx, order.ticketTypeId, order.quantity, "sold")) {
       await tx.order.update({ where: { id: order.id }, data: { status: "PAID", paidAt: new Date() } });
-      await issueTickets(tx, order);
+      await issue();
       return { ok: true, newlyPaid: true, orderId: order.id };
     }
     await tx.order.update({
@@ -257,7 +331,16 @@ export async function releaseOrder(reference: string, status: "FAILED" | "EXPIRE
 export type RefundOutcome = "REFUNDED" | "REFUND_PENDING";
 
 /** Voids an order's tickets (so they can't be used at the gate) and puts the seats back on sale. */
-async function voidTickets(tx: Tx, order: { id: string; ticketTypeId: string }) {
+async function voidTickets(tx: Tx, order: { id: string; ticketTypeId: string; eventId: string }) {
+  // A paid guest: their guest page stops working and the place frees up. If the whole event was cancelled, the page
+  // stays, to tell them so (it shows no meeting link then).
+  const removed = await tx.registration.updateMany({
+    where: { orderId: order.id, status: "CONFIRMED", event: { cancelledAt: null } },
+    data: { status: "REMOVED", removedAt: new Date() },
+  });
+  if (removed.count > 0) {
+    await tx.ticketType.update({ where: { id: order.ticketTypeId }, data: { sold: { decrement: removed.count } } });
+  }
   const voided = await tx.ticket.updateMany({ where: { orderId: order.id, voidedAt: null }, data: { voidedAt: new Date() } });
   if (voided.count > 0) {
     // The seats go back on sale (a cancelled event sells nothing, so there it only keeps the counts right).

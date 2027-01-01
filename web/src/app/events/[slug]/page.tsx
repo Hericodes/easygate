@@ -20,7 +20,7 @@ import TicketOptions from "@/components/TicketOptions";
 import GuestRegisterForm, { type GuestAccount } from "@/components/GuestRegisterForm";
 import FindMyTicket from "@/components/FindMyTicket";
 import { findForAccount } from "@/lib/find-ticket";
-import { registrationState } from "@/lib/guests";
+import { guestRegistration } from "@/lib/guest-orders";
 import { cachedEventPage } from "@/lib/events";
 import { AlertIcon, CalendarIcon, ChevronLeftIcon, GlobeIcon, KeyIcon, LockIcon, MapPinIcon, ShieldCheckIcon } from "@/components/icons";
 
@@ -62,7 +62,7 @@ export default async function EventPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ promo?: string; code?: string }>;
+  searchParams: Promise<{ promo?: string; code?: string; payment?: string }>;
 }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -236,6 +236,8 @@ export default async function EventPage({
                   event={event}
                   organizerName={event.organizer.name}
                   initialCode={accessCode}
+                  userId={user?.id ?? null}
+                  paymentFailed={sp.payment === "failed"}
                   account={user ? { name: user.name, email: user.email, verified: Boolean(user.emailVerifiedAt) } : null}
                 />
               )
@@ -287,23 +289,26 @@ const CODE_STATE = {
   full: ["Registration is full", "Every place has been taken."],
 } as const;
 
-/** A code-only event: enter the code, then register with name and email (no account). */
-function CodeRegistration({
+/** A code-only event: enter the code, then register with name and email (no account), or log in and pay if places cost money. */
+async function CodeRegistration({
   event,
   organizerName,
   initialCode,
+  userId,
+  paymentFailed,
   account,
 }: {
-  event: Parameters<typeof registrationState>[0] & {
+  event: Parameters<typeof guestRegistration>[0] & {
     slug: string;
     guestsNeedAccount: boolean;
-    ticketTypes: { id: string; name: string; quantity: number; sold: number; held: number }[];
   };
   organizerName: string;
   initialCode: string;
+  userId: string | null;
+  paymentFailed: boolean;
   account: GuestAccount | null;
 }) {
-  const state = registrationState(event, event.ticketTypes);
+  const { state, ticketTypes } = await guestRegistration(event, userId ? { id: userId } : null);
   if (state !== "open") {
     return (
       <div className="card p-5 text-sm text-muted">
@@ -319,7 +324,8 @@ function CodeRegistration({
       account={account}
       needsAccount={event.guestsNeedAccount}
       returnTo={`/events/${event.slug}`}
-      ticketTypes={event.ticketTypes.map((t) => ({ id: t.id, name: t.name, left: t.quantity - t.sold - t.held }))}
+      ticketTypes={ticketTypes}
+      paymentFailed={paymentFailed}
     />
   );
 }

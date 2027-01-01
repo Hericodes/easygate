@@ -273,7 +273,7 @@ describe("changes and materials", () => {
     const { regs } = await eventWithGuests(30 * 60e3);
     const row = await prisma.guestEmail.create({
       data: { eventId: regs[0].eventId, registrationId: regs[0].id, kind: "REMINDER_DAY" },
-      include: { registration: { select: { id: true, name: true, email: true, status: true, event: { select: { title: true, startsAt: true, endsAt: true, cancelledAt: true, cancelReason: true, organizer: { select: { name: true } } } } } } },
+      include: { registration: { select: { id: true, name: true, email: true, status: true, order: { select: { amountKobo: true, reference: true } }, event: { select: { title: true, startsAt: true, endsAt: true, cancelledAt: true, cancelReason: true, organizer: { select: { name: true } } } } } } },
     });
     expect(buildGuestEmail(row)).toBeNull(); // too close for a day-before reminder
   });

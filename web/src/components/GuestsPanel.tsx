@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { GuestView } from "@/lib/event-access";
+import { money } from "@/lib/format";
 import { DownloadIcon, SendIcon, UsersIcon } from "./icons";
 
 const when = (iso: string) =>
@@ -20,7 +21,8 @@ export default function GuestsPanel({ eventId, initial }: { eventId: string; ini
   const registered = guests.filter((g) => g.status === "CONFIRMED").length;
 
   async function act(g: GuestView, action: "remove" | "resend") {
-    if (action === "remove" && !confirm(`Remove ${g.name}? Their guest page stops working straight away and their place frees up.`)) return;
+    const refund = g.paidKobo > 0 ? ` They paid ${money(g.paidKobo)} and will be refunded in full.` : "";
+    if (action === "remove" && !confirm(`Remove ${g.name}? Their guest page stops working straight away and their place frees up.${refund}`)) return;
     setError("");
     setNote("");
     setBusy(g.id);
@@ -33,7 +35,7 @@ export default function GuestsPanel({ eventId, initial }: { eventId: string; ini
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return setError(data.error ?? "Something went wrong. Please try again.");
       setGuests(data.guests);
-      setNote(action === "remove" ? `${g.name} was removed.` : `Guest link sent to ${g.email}.`);
+      setNote(action === "remove" ? `${g.name} was removed${g.paidKobo > 0 ? " and is being refunded" : ""}.` : `Guest link sent to ${g.email}.`);
     } catch {
       setError("Couldn't reach Look4Event. Check your connection and try again.");
     } finally {
@@ -84,6 +86,7 @@ export default function GuestsPanel({ eventId, initial }: { eventId: string; ini
                   <p className="text-xs text-muted">
                     Registered {when(g.createdAt)}
                     {g.via && ` · ${g.via}`}
+                    {g.paidKobo > 0 && ` · paid ${money(g.paidKobo)}`}
                   </p>
                 </div>
                 {!removed && (

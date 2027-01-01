@@ -10,7 +10,8 @@ export type Transaction = {
   detail: string;
   amountKobo: number;
   direction: "out" | "in" | "none";
-  event: { title: string; slug: string };
+  /** `hidden`: a private event, whose public page only its organizer can open. */
+  event: { title: string; slug: string; hidden?: boolean };
   reference?: string;
   /** The order this line belongs to (for payment lines: actions such as asking for a refund). */
   orderId?: string;
@@ -43,7 +44,7 @@ export async function getTransactions(userId: string) {
 
   const list: Transaction[] = [];
   for (const o of orders) {
-    const event = { title: o.event.title, slug: o.event.slug };
+    const event = { title: o.event.title, slug: o.event.slug, hidden: o.event.access === "PRIVATE" };
     const what = `${o.quantity} × ${o.ticketType.name}`;
     const base = { event, reference: o.reference, orderId: o.id };
 

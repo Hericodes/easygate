@@ -75,7 +75,7 @@ export async function sendOrderReceipt(orderId: string) {
 export async function sendRefundNotice(orderId: string) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { user: { select: { email: true, name: true } }, event: { select: { title: true } } },
+    include: { user: { select: { email: true, name: true } }, event: { select: { title: true, access: true } } },
   });
   if (!order) return;
   const paid = order.amountKobo > 0;
@@ -87,7 +87,7 @@ export async function sendRefundNotice(orderId: string) {
       ...(paid
         ? ["The money goes back to the card or account you paid with. Banks usually take 3 to 10 working days to show it."]
         : []),
-      "The tickets from this order no longer work at the gate.",
+      order.event.access === "PUBLIC" ? "The tickets from this order no longer work at the gate." : "The guest page from this order no longer works.",
     ],
     details: [
       ["Order", order.reference],

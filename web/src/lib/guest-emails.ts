@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { UserError } from "./api";
 import { layout, sendEmails, type Email } from "./email";
-import { dateParts, hasEnded } from "./format";
+import { dateParts, hasEnded, money } from "./format";
 import { guestPagePath } from "./guest-tokens";
 import { normalizeEmail, ONLINE_VENUE } from "./guests";
 import { isReleased } from "./materials";
@@ -60,9 +60,15 @@ export async function queueGuestEmails(rows: NewEmail[]) {
   return count;
 }
 
-/** One email of this kind to every confirmed guest of the event. Returns how many guests. */
+/**
+ * One email of this kind to every confirmed guest of the event. Returns how many guests. Guests who paid aren't sent
+ * CANCELLED: they get the buyers' cancellation email, which is about their refund.
+ */
 export async function queueForAllGuests(eventId: string, kind: GuestEmailKind, detail?: Prisma.InputJsonValue) {
-  const regs = await prisma.registration.findMany({ where: { eventId, status: "CONFIRMED" }, select: { id: true } });
+  const regs = await prisma.registration.findMany({
+    where: { eventId, status: "CONFIRMED", ...(kind === "CANCELLED" ? { orderId: null } : {}) },
+    select: { id: true },
+  });
   await queueGuestEmails(regs.map((r) => ({ eventId, registrationId: r.id, kind, detail })));
   return regs.length;
 }
@@ -164,6 +170,7 @@ const emailInclude = {
       name: true,
       email: true,
       status: true,
+      order: { select: { amountKobo: true, reference: true } },
       event: {
         select: {
           title: true,
@@ -210,7 +217,7 @@ export function buildGuestEmail(row: Loaded, now = new Date()): Email | null {
           `${hi} your place is confirmed.`,
           "Your guest page has the meeting link and everything the organizer shares. Keep this email: the button only works for you.",
         ],
-        details,
+        details: reg.order ? [...details, ["Paid", money(reg.order.amountKobo)], ["Reference", reg.order.reference]] : details,
         button: { label: "Open my guest page", href: page },
         footer,
       });
@@ -260,7 +267,9 @@ export function buildGuestEmail(row: Loaded, now = new Date()): Email | null {
       if (!changes.length) return null;
       return make(`Changed: ${event.title}`, {
         heading: `Update: ${event.title}`,
-        paragraphs: [`${hi} the organizer changed some details.`, ...changes, "Your place is still confirmed. You don't need to register again."],
+        paragraphs: [`${hi} the organizer changed some details.`, ...changes, reg.order
+            ? "Your place is still confirmed. If the start time moved and you can't make it, you can ask for a full refund from Ticket history before the event starts."
+            : "Your place is still confirmed. You don't need to register again."],
         details,
         button: { label: "Open my guest page", href: page },
         footer,

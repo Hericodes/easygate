@@ -107,14 +107,17 @@ export default function EventForm({
   const [linkMode, setLinkMode] = useState<LinkMode>(initial?.linkMode ?? "PERSONAL");
   const [needAccount, setNeedAccount] = useState(initial?.guestsNeedAccount ?? false);
   const online = access !== "PUBLIC";
-  // Private and code-only events have one free "Guest" ticket type; its quantity is the guest limit.
+  // Private and code-only events have one "Guest" ticket type; its quantity is the guest limit.
   const [guestLimit, setGuestLimit] = useState(String(initial?.access && initial.access !== "PUBLIC" ? (initial.ticketTypes[0]?.quantity ?? 50) : 50));
+  // What each guest pays (0 = free). Locked once someone has a place.
+  const [guestPrice, setGuestPrice] = useState(String(initial?.access && initial.access !== "PUBLIC" ? (initial.ticketTypes[0]?.priceNaira ?? 0) : 0));
+  const guestPriceKobo = Math.round((Number(guestPrice) || 0) * 100);
   const guestsTaken = initial?.access !== "PUBLIC" ? (initial?.ticketTypes[0]?.taken ?? 0) : 0;
   const [topUp, setTopUp] = useState<{ access: Access; guests: number; amountKobo: number } | null>(null);
 
   const allFree = ticketTypes.length > 0 && ticketTypes.every((t) => Number(t.priceNaira) === 0);
-  // What's left to pay. Public: N500 for a free event. Online: the guest-limit tier, less anything paid before.
-  const onlineFee = onlineFeeTier(Math.max(1, Number(guestLimit) || 1)).feeKobo;
+  // What's left to pay. Public: N500 for a free event. Online and free: the guest-limit tier, less anything paid before.
+  const onlineFee = guestPriceKobo > 0 ? 0 : onlineFeeTier(Math.max(1, Number(guestLimit) || 1)).feeKobo;
   const feeDue = noFee ? 0 : online ? Math.max(0, onlineFee - feePaidKobo) : !feeExempt && allFree ? FREE_EVENT_FEE_KOBO : 0;
   // A bigger fee on an event that already paid one is paid separately, before saving (the server asks).
   const needsFee = feeDue > 0 && !(online && feePaidKobo > 0);
@@ -147,7 +150,7 @@ export default function EventForm({
     setLoading(true);
     const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
     const guestTypes = [
-      { id: initial?.access !== "PUBLIC" ? initial?.ticketTypes[0]?.id : undefined, name: initial?.access !== "PUBLIC" ? (initial?.ticketTypes[0]?.name ?? "Guest") : "Guest", priceNaira: "0", quantity: guestLimit },
+      { id: initial?.access !== "PUBLIC" ? initial?.ticketTypes[0]?.id : undefined, name: initial?.access !== "PUBLIC" ? (initial?.ticketTypes[0]?.name ?? "Guest") : "Guest", priceNaira: guestPrice || "0", quantity: guestLimit },
     ].map(({ id, ...t }) => (id ? { id, ...t } : t));
     const res = await fetch(editing ? `/api/organizer/events/${initial!.id}` : "/api/events", {
       method: editing ? "PATCH" : "POST",
@@ -395,8 +398,36 @@ export default function EventForm({
             />
             {guestsTaken > 0 && <p className="mt-1 text-xs text-muted">{guestsTaken} registered so far, so it can&apos;t go below that.</p>}
           </div>
-          <p className="text-sm text-muted">Registration is free for guests. Each person registers once, with their email.</p>
-          {!noFee && (
+          <div>
+            <label className="label" htmlFor="guestPrice">Price per guest (₦)</label>
+            <div className="relative max-w-[10rem]">
+              <input
+                id="guestPrice"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                required
+                disabled={guestsTaken > 0}
+                value={guestPrice}
+                onChange={(e) => setGuestPrice(e.target.value)}
+                className="input"
+              />
+              {guestsTaken > 0 && <LockIcon className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />}
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              {guestsTaken > 0
+                ? "Someone already has a place, so the price can't change."
+                : guestPriceKobo > 0
+                  ? `Guests pay ${naira(buyerPrice(guestPriceKobo))}; you get ${naira(guestPriceKobo)}.`
+                  : "Use 0 for a free event."}
+            </p>
+          </div>
+          <p className="text-sm text-muted">
+            {guestPriceKobo > 0
+              ? "Guests log in and pay, then get the meeting link. Each person gets one place. No hosting fee for paid events."
+              : "Registration is free for guests. Each person registers once, with their email."}
+          </p>
+          {!noFee && guestPriceKobo === 0 && (
             <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
               <p>
                 <strong>Hosting fee: {naira(onlineFee)}</strong> for {tierText(onlineFeeTier(Math.max(1, Number(guestLimit) || 1)), 300)}.

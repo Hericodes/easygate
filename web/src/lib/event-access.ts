@@ -4,7 +4,10 @@ import { UserError } from "./api";
 import { invitePath, newRowId, tokenHashFor } from "./guest-tokens";
 import { ACCESS_CODE_PATTERN, normalizeAccessCode, normalizeEmail, sendInviteEmail } from "./guests";
 import { sendGuestConfirmation } from "./guest-emails";
+import { hasEnded } from "./format";
 import { later } from "./later";
+import { sendRefundNotice } from "./notify";
+import { refundOrder } from "./tickets";
 
 /** Organizer tools for private and code-only events: invite links, the shared link, access codes and the guest list. */
 
@@ -191,13 +194,15 @@ export type GuestView = {
   createdAt: string;
   via: string;
   ticket: string;
+  /** What they paid, service fee included; 0 for a free place. */
+  paidKobo: number;
 };
 
 export async function listGuests(eventId: string): Promise<GuestView[]> {
   const regs = await prisma.registration.findMany({
     where: { eventId },
     orderBy: { createdAt: "desc" },
-    include: { invite: { select: { kind: true } }, accessCode: { select: { code: true } }, ticketType: { select: { name: true } } },
+    include: { invite: { select: { kind: true } }, accessCode: { select: { code: true } }, ticketType: { select: { name: true } }, order: { select: { amountKobo: true } } },
   });
   return regs.map((r) => ({
     id: r.id,
@@ -208,11 +213,27 @@ export async function listGuests(eventId: string): Promise<GuestView[]> {
     createdAt: r.createdAt.toISOString(),
     via: r.accessCode ? `Code ${r.accessCode.code}` : r.invite?.kind === "SHARED" ? "Shared link" : r.invite ? "Personal invite" : "",
     ticket: r.ticketType.name,
+    paidKobo: r.order?.amountKobo ?? 0,
   }));
 }
 
-/** Removes a guest: their guest page stops working at once and their place frees up. */
+/**
+ * Removes a guest: their guest page stops working at once and their place frees up. Someone who paid is refunded in
+ * full (which is what ends their access), so that's only possible until the event ends.
+ */
 export async function removeGuest(eventId: string, registrationId: string) {
+  const paid = await prisma.registration.findFirst({
+    where: { id: registrationId, eventId, status: "CONFIRMED", orderId: { not: null } },
+    select: { orderId: true, event: { select: { startsAt: true, endsAt: true, cancelledAt: true } } },
+  });
+  if (paid) {
+    if (paid.event.cancelledAt) throw new UserError("This event is cancelled, so everyone who paid is being refunded already.");
+    if (hasEnded(paid.event)) throw new UserError("This event has ended, so guests who paid can't be removed.");
+    const orderId = paid.orderId!;
+    await refundOrder(orderId, "The organizer removed you from the guest list");
+    later(() => sendRefundNotice(orderId));
+    return;
+  }
   await prisma.$transaction(async (tx) => {
     const reg = await tx.registration.findFirst({ where: { id: registrationId, eventId } });
     if (!reg) throw new UserError("Guest not found", 404);
@@ -235,7 +256,7 @@ export function guestsCsv(guests: GuestView[]) {
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const rows = [
-    ["Name", "Email", "Phone", "Status", "Registered (Lagos time)", "Came through", "Ticket"],
+    ["Name", "Email", "Phone", "Status", "Registered (Lagos time)", "Came through", "Ticket", "Paid (naira)"],
     ...guests.map((g) => [
       g.name,
       g.email,
@@ -244,6 +265,7 @@ export function guestsCsv(guests: GuestView[]) {
       new Date(g.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" }),
       g.via,
       g.ticket,
+      String(g.paidKobo / 100),
     ]),
   ];
   return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";

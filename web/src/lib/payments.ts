@@ -1,5 +1,6 @@
 import { fulfillOrder, markRefunded, markRefundFailed, refundKey, refundOrder, releaseOrder, type FulfilResult } from "./tickets";
 import { sendOrderReceipt, sendRefundNotice } from "./notify";
+import { sendGuestConfirmation } from "./guest-emails";
 import { later } from "./later";
 import { prisma } from "./db";
 import { confirmActivation, failActivation, isActivationReference, type ActivationResult } from "./activation";
@@ -13,7 +14,11 @@ import { avenzEnabled, getAvenzPayment, listAvenzRefunds } from "./avenz";
 export async function confirmPayment(reference: string, paidAmountKobo?: number): Promise<FulfilResult> {
   const result = await fulfillOrder(reference, paidAmountKobo);
   if (result.ok && result.newlyPaid) {
-    later(() => sendOrderReceipt(result.orderId));
+    later(async () => {
+      // A paid place at a private or code-only event: one email with the guest page and what they paid.
+      const reg = await prisma.registration.findUnique({ where: { orderId: result.orderId }, select: { id: true } });
+      await (reg ? sendGuestConfirmation(reg.id) : sendOrderReceipt(result.orderId));
+    });
   } else if (!result.ok && result.needsRefund && result.orderId) {
     const orderId = result.orderId;
     later(async () => {

@@ -6,6 +6,7 @@ import { handleError, jsonError } from "@/lib/api";
 import { releaseOrder } from "@/lib/tickets";
 import { confirmPayment } from "@/lib/payments";
 import { avenzEnabled } from "@/lib/avenz";
+import { notPaidPath, paidPath, refundedError } from "@/lib/guest-orders";
 import { confirmActivation, failActivation, isActivationReference } from "@/lib/activation";
 
 /** Development-only stand-in for the payment hub when it isn't set up. */
@@ -35,13 +36,11 @@ export async function POST(req: Request) {
 
     if (!succeed) {
       await releaseOrder(reference);
-      return NextResponse.json({ redirectUrl: "/tickets?error=payment-failed" });
+      return NextResponse.json({ redirectUrl: await notPaidPath(reference) });
     }
     const result = await confirmPayment(reference, order.amountKobo);
     return NextResponse.json({
-      redirectUrl: result.ok
-        ? `/tickets?ref=${reference}`
-        : `/tickets?error=${result.ok === false && result.reason === "cancelled" ? "event-cancelled" : "sold-out"}`,
+      redirectUrl: result.ok ? await paidPath(reference) : `/tickets?error=${refundedError(result.reason)}`,
     });
   } catch (err) {
     return handleError(err);

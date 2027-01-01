@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { money } from "@/lib/format";
+import { buyerPrice } from "@/lib/pricing";
 import { CheckIcon, KeyIcon, MailIcon, UserIcon } from "./icons";
 import VerifyEmailNotice from "./VerifyEmailNotice";
 
 type Mode = { kind: "invite"; token: string } | { kind: "code"; slug: string; initialCode?: string };
-type GuestTicket = { id: string; name: string; left: number };
+type GuestTicket = { id: string; name: string; priceKobo: number; left: number };
 /** The logged-in account, if any: it registers in one tap with its own name and email. */
 export type GuestAccount = { name: string; email: string; verified: boolean };
 
@@ -16,6 +18,7 @@ export type GuestAccount = { name: string; email: string; verified: boolean };
  * unless the organizer requires one (`needsAccount`). Code-only events ask for the code first. On success the
  * guest goes straight to their guest page; an email that's already registered gets "Check your email" (the link
  * is re-sent, never shown), or, logged in with that verified email, goes straight to its guest page.
+ * Paid places need an account: the guest logs in, pays, and lands on their guest page once the payment is confirmed.
  * `returnTo` is this page, to come back to after logging in.
  */
 export default function GuestRegisterForm({
@@ -26,6 +29,7 @@ export default function GuestRegisterForm({
   account = null,
   needsAccount = false,
   returnTo,
+  paymentFailed = false,
 }: {
   mode: Mode;
   ticketTypes: GuestTicket[];
@@ -34,6 +38,8 @@ export default function GuestRegisterForm({
   account?: GuestAccount | null;
   needsAccount?: boolean;
   returnTo: string;
+  /** Back from a payment that didn't go through. */
+  paymentFailed?: boolean;
 }) {
   const [code, setCode] = useState(mode.kind === "code" ? (mode.initialCode ?? "") : "");
   const [codeOk, setCodeOk] = useState(mode.kind === "invite");
@@ -41,6 +47,9 @@ export default function GuestRegisterForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState("");
+  const chosen = ticketTypes.find((t) => t.id === ticketTypeId);
+  const paid = ticketTypes.some((t) => t.priceKobo > 0);
+  const total = chosen ? buyerPrice(chosen.priceKobo) : 0;
 
   async function post(url: string, body: unknown) {
     setError("");
@@ -78,6 +87,10 @@ export default function GuestRegisterForm({
       phone: f.phone || null,
     });
     if (!data) return;
+    if (data.payUrl) {
+      window.location.href = data.payUrl;
+      return;
+    }
     if (data.guestPath) {
       window.location.href = data.guestPath;
       return;
@@ -90,7 +103,14 @@ export default function GuestRegisterForm({
   const loginHref = `/login?next=${encodeURIComponent(back)}`;
   const signupHref = `/signup?next=${encodeURIComponent(back)}`;
 
-  if (needsAccount && !account) {
+  const failedNotice = paymentFailed && (
+    <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">
+      The payment didn&apos;t go through, so you don&apos;t have a place yet. You can try again.
+    </p>
+  );
+
+  // Paid places ask for the log in on the form itself, next to the price.
+  if (needsAccount && !account && !paid) {
     return (
       <div className="card p-5">
         <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700">
@@ -169,7 +189,7 @@ export default function GuestRegisterForm({
   return (
     <form onSubmit={register} className="card space-y-4 p-5">
       <div>
-        <h2 className="text-xl font-medium">Register</h2>
+        <h2 className="text-xl font-medium">{paid ? "Get your place" : "Register"}</h2>
         {mode.kind === "code" ? (
           <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-emerald-700">
             <CheckIcon className="h-4 w-4" /> Code <span className="font-mono font-semibold">{code.trim().toUpperCase()}</span> accepted
@@ -179,10 +199,11 @@ export default function GuestRegisterForm({
           </p>
         ) : (
           <p className="mt-1 text-sm text-muted">
-            {account ? "One tap and you're in. It shows in My Tickets." : "No account needed. You'll get the meeting link straight after."}
+            {paid ? "Pay for your place and you'll get the meeting link straight after." : account ? "One tap and you're in. It shows in My Tickets." : "No account needed. You'll get the meeting link straight after."}
           </p>
         )}
       </div>
+      {failedNotice}
       {ticketTypes.length > 1 && (
         <fieldset>
           <legend className="label">Register as</legend>
@@ -196,11 +217,27 @@ export default function GuestRegisterForm({
                   <input type="radio" name="ticket" checked={ticketTypeId === t.id} disabled={t.left <= 0} onChange={() => setTicketTypeId(t.id)} />
                   <span className="font-semibold">{t.name}</span>
                 </span>
-                <span className="text-xs text-muted">{t.left <= 0 ? "Full" : "Free"}</span>
+                <span className="text-xs text-muted">{t.left <= 0 ? "Full" : t.priceKobo > 0 ? money(buyerPrice(t.priceKobo)) : "Free"}</span>
               </label>
             ))}
           </div>
         </fieldset>
+      )}
+      {paid && chosen && (
+        <dl className="space-y-1.5 rounded-xl bg-page px-3 py-3 text-sm ring-1 ring-line">
+          <div className="flex justify-between gap-3 text-muted">
+            <dt>1 × {chosen.name}</dt>
+            <dd className="tabular-nums">{money(chosen.priceKobo)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 text-muted">
+            <dt>Service fee</dt>
+            <dd className="tabular-nums">{money(total - chosen.priceKobo)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 border-t border-line pt-1.5 font-semibold text-ink">
+            <dt>Total</dt>
+            <dd className="tabular-nums">{money(total)}</dd>
+          </div>
+        </dl>
       )}
       {account ? (
         <div className="flex items-center gap-3 rounded-xl bg-page px-3 py-3 ring-1 ring-line">
@@ -212,6 +249,14 @@ export default function GuestRegisterForm({
             <p className="truncate text-xs text-muted">{account.email}</p>
           </div>
           <Link href={loginHref} className="shrink-0 text-xs font-semibold text-muted underline">Not you?</Link>
+        </div>
+      ) : paid ? (
+        <div>
+          <p className="text-sm text-muted">Log in to pay, so your place, receipt and any refund stay with you. An account is free.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <Link href={loginHref} className="btn-primary py-3">Log in to pay</Link>
+            <Link href={signupHref} className="btn-ghost py-3">Create an account</Link>
+          </div>
         </div>
       ) : (
         <>
@@ -233,8 +278,12 @@ export default function GuestRegisterForm({
         </>
       )}
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
-      <button disabled={busy || !ticketTypeId} className="btn-primary w-full py-3">{busy ? "Registering…" : "Register"}</button>
-      {!account && (
+      {(account || !paid) && (
+        <button disabled={busy || !ticketTypeId} className="btn-primary w-full py-3">
+          {paid ? (busy ? "Opening payment…" : `Pay ${money(total)}`) : busy ? "Registering…" : "Register"}
+        </button>
+      )}
+      {!account && !paid && (
         <p className="text-center text-sm text-muted">
           Already registered?{" "}
           <Link href="/guest" className="font-semibold text-brand-700 underline">Get your guest link</Link>
