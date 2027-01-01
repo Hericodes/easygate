@@ -3,11 +3,12 @@
     "name": "Look4Event",
     "slug": "look4event",
     "scheme": "look4event",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "platforms": ["ios", "android"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "primaryColor": "#9c0ef7",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.look4event.app"
@@ -21,6 +22,36 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "look4event.com",
+              "pathPrefix": "/events/"
+            },
+            {
+              "scheme": "https",
+              "host": "look4event.com",
+              "pathPrefix": "/invite/"
+            },
+            {
+              "scheme": "https",
+              "host": "look4event.com",
+              "pathPrefix": "/organizers/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "plugins": [
@@ -50,11 +81,22 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Look4Event opens your photos so you can choose a profile picture.",
+          "photosPermission": "Look4Event opens your photos so you can choose a profile picture or an event flyer.",
           "cameraPermission": "Look4Event uses the camera to scan guests' ticket QR codes at the door.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Look4Event opens your photos so you can choose a profile picture or an event flyer.",
+          "savePhotosPermission": "Look4Event saves your ticket picture to your photos.",
+          "granularPermissions": []
+        }
+      ],
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      "./plugins/with-brand-accent"
     ],
     "extra": {
       "router": {

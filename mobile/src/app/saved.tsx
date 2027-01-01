@@ -2,15 +2,15 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
-import { EventCard } from "../../components/EventCard";
-import { SignInPrompt } from "../../components/SignInPrompt";
-import { Button, EmptyState, ErrorState, Loading, Muted, SectionTitle, Text } from "../../components/ui";
-import { useAuth } from "../../context/auth";
-import { useApi } from "../../hooks/useApi";
-import { api, errorMessage } from "../../lib/api";
-import { absoluteUrl } from "../../lib/config";
-import type { Organizer } from "../../lib/types";
-import { colors, fonts, radius, space } from "../../theme";
+import { EventGrid } from "../components/EventCard";
+import { SignInPrompt } from "../components/SignInPrompt";
+import { Button, EmptyState, ErrorState, Loading, Muted, SectionTitle, Text } from "../components/ui";
+import { useAuth } from "../context/auth";
+import { useApi } from "../hooks/useApi";
+import { api, errorMessage } from "../lib/api";
+import { absoluteUrl } from "../lib/config";
+import type { Organizer } from "../lib/types";
+import { colors, fonts, radius, space } from "../theme";
 
 export default function SavedScreen() {
   const { user } = useAuth();
@@ -23,7 +23,7 @@ function Saved() {
   const { data, setData, error, loading, refreshing, refresh, reload } = useApi(api.saved);
   const first = useRef(true);
 
-  // Pick up events saved on the event page since this tab was last open.
+  // Pick up changes made on an event's page since this was last showing.
   useFocusEffect(
     useCallback(() => {
       if (first.current) {
@@ -68,14 +68,10 @@ function Saved() {
           <EmptyState
             title="Nothing saved yet"
             body="Tap the heart on an event to keep it here."
-            action={<Button title="Explore events" variant="secondary" onPress={() => router.navigate("/")} />}
+            action={<Button title="Explore events" variant="secondary" onPress={() => router.navigate("/explore")} />}
           />
         ) : (
-          <View style={{ gap: space.lg }}>
-            {events.map((e) => (
-              <EventCard key={e.id} event={e} />
-            ))}
-          </View>
+          <EventGrid events={events} />
         )}
       </View>
 

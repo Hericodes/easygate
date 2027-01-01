@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { forgetOpenedEvents } from "../hooks/useEventTool";
 import { api, ApiError, setApiToken, setUnauthorizedHandler } from "../lib/api";
 import { googleSignIn } from "../lib/google";
 import { clearUserCache, tokenStore } from "../lib/storage";
@@ -30,6 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     setApiToken(null);
     setUser(null);
+    forgetOpenedEvents();
     await Promise.all([tokenStore.clear(), clearUserCache()]);
   }, []);
 

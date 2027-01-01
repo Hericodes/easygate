@@ -1,11 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Link } from "expo-router";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { Badge, EmptyState, ErrorState, Loading, Muted, Title } from "../../components/ui";
-import { useApi } from "../../hooks/useApi";
-import { api } from "../../lib/api";
-import { eventDate } from "../../lib/format";
-import { colors, radius, space } from "../../theme";
+import { Badge, EmptyState, ErrorState, Loading, Muted, Title } from "../components/ui";
+import { useApi } from "../hooks/useApi";
+import { api } from "../lib/api";
+import { eventDate } from "../lib/format";
+import { colors, radius, space } from "../theme";
 
 /** Door scanning: pick one of the events you organize or are door staff for. */
 export default function ScanEventsScreen() {

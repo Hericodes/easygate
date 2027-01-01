@@ -1,6 +1,6 @@
-import { File } from "expo-file-system";
 import { API_URL } from "./config";
 import type {
+  AccountOverview,
   AccountResponse,
   AppNotification,
   Earnings,
@@ -12,22 +12,30 @@ import type {
   OrderQuote,
   EventResponse,
   EventsPage,
+  FoundItems,
+  HomePage,
+  InvitePage,
+  RegisterResult,
   GuestList,
-  OrderHistory,
   OrderStatusResponse,
   OrganizerPage,
   SavedResponse,
   ScanEvent,
   GuestEvent,
   Ticket,
+  TicketPage,
+  TransactionsPage,
   User,
 } from "./types";
+import { fileForm } from "./upload";
 
 /** An error the API sent back ({ error: "…" }), or a network failure (status 0). */
 export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    /** Everything the API sent with the error. */
+    public data: unknown = null,
   ) {
     super(message);
   }
@@ -48,6 +56,9 @@ export function setApiToken(value: string | null) {
 export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
+
+/** For files the phone downloads itself. */
+export const authHeaders = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {});
 
 type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; timeoutMs?: number };
 
@@ -86,7 +97,7 @@ export async function request<T>(path: string, { method = "GET", body, timeoutMs
       data && typeof data === "object" && "error" in data && typeof data.error === "string"
         ? data.error
         : "Something went wrong. Please try again.";
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, data);
   }
   return data as T;
 }
@@ -108,13 +119,11 @@ export const api = {
   forgotPassword: (email: string) => request<{ ok: true }>("/api/auth/forgot-password", { method: "POST", body: { email } }),
   resendVerification: () =>
     request<{ ok: true; alreadyVerified?: boolean }>("/api/auth/verify-email", { method: "POST" }),
+  accountOverview: () => request<AccountOverview>("/api/account"),
   updateAccount: (data: AccountUpdate) => request<AccountResponse>("/api/account", { method: "PATCH", body: data }),
   /** A JPEG on the phone becomes the profile photo. */
-  uploadAvatar: (uri: string) => {
-    const form = new FormData();
-    form.append("file", new File(uri) as unknown as Blob);
-    return request<{ avatarUrl: string }>("/api/account/avatar", { method: "POST", body: form, timeoutMs: 60_000 });
-  },
+  uploadAvatar: async (uri: string) =>
+    request<{ avatarUrl: string }>("/api/account/avatar", { method: "POST", body: await fileForm(uri), timeoutMs: 60_000 }),
   removeAvatar: () => request<{ avatarUrl: null }>("/api/account/avatar", { method: "DELETE" }),
   changePassword: (currentPassword: string | undefined, newPassword: string) =>
     request<{ ok: true; token: string }>("/api/account/password", {
@@ -128,13 +137,12 @@ export const api = {
     request<{ ok: true }>("/api/account/delete", { method: "POST", body: proof, timeoutMs: 45_000 }),
 
   // Events
-  events: (params: { q?: string; category?: string; cursor?: string | null }) => {
-    const qs = new URLSearchParams();
-    if (params.q) qs.set("q", params.q);
-    if (params.category) qs.set("category", params.category);
-    if (params.cursor) qs.set("cursor", params.cursor);
-    const s = qs.toString();
-    return request<EventsPage>(`/api/events${s ? `?${s}` : ""}`);
+  home: (campus?: string | null) => request<HomePage>(`/api/home${campus ? `?campus=${encodeURIComponent(campus)}` : ""}`),
+  events: (params: { q?: string; category?: string; campus?: string | null; cursor?: string | null }) => {
+    // online=1: this version can register guests for code-only events, so list those too.
+    const qs = new URLSearchParams({ online: "1" });
+    for (const [key, value] of Object.entries(params)) if (value) qs.set(key, value);
+    return request<EventsPage>(`/api/events?${qs.toString()}`);
   },
   event: (slug: string) => request<EventResponse>(`/api/events/${encodeURIComponent(slug)}`),
   saveEvent: (slug: string, save: boolean) =>
@@ -143,12 +151,33 @@ export const api = {
     request<{ following: boolean; followers: number }>(`/api/organizers/${encodeURIComponent(organizerId)}/follow`, {
       method: follow ? "POST" : "DELETE",
     }),
-  organizer: (id: string) => request<OrganizerPage>(`/api/organizers/${encodeURIComponent(id)}`),
+  organizer: (id: string) => request<OrganizerPage>(`/api/organizers/${encodeURIComponent(id)}?online=1`),
   saved: () => request<SavedResponse>("/api/saved"),
 
+  // Private and code-only events
+  invite: (token: string) => request<InvitePage>(`/api/invites/${encodeURIComponent(token)}`),
+  checkAccessCode: (slug: string, code: string) =>
+    request<{ ok: true }>(`/api/events/${encodeURIComponent(slug)}/access-code`, { method: "POST", body: { code } }),
+  register: (data: {
+    invite?: string;
+    slug?: string;
+    code?: string;
+    ticketTypeId: string | null;
+    name?: string;
+    email?: string;
+    phone?: string | null;
+  }) => request<RegisterResult>("/api/register", { method: "POST", body: data }),
+  /** Emails someone the links to their private and code-only events. */
+  sendGuestLinks: (email: string) => request<{ ok: true }>("/api/guest/resend", { method: "POST", body: { email } }),
+  sendFindCode: (slug: string, email: string) =>
+    request<{ sent: true }>(`/api/events/${encodeURIComponent(slug)}/find-ticket`, { method: "POST", body: { action: "send", email } }),
+  findTickets: (slug: string, email: string, code: string) =>
+    request<FoundItems>(`/api/events/${encodeURIComponent(slug)}/find-ticket`, { method: "POST", body: { action: "verify", email, code } }),
+
   // Buying and tickets
-  createOrder: (ticketTypeId: string, quantity: number, promoCode?: string) =>
-    request<CreateOrderResponse>("/api/orders", { method: "POST", body: { ticketTypeId, quantity, ...(promoCode ? { promoCode } : {}) } }),
+  /** `ref` is the code of the share link that brought the buyer (see share-links.ts). */
+  createOrder: (ticketTypeId: string, quantity: number, { promoCode, ref }: { promoCode?: string; ref?: string } = {}) =>
+    request<CreateOrderResponse>("/api/orders", { method: "POST", body: { ticketTypeId, quantity, ...(promoCode ? { promoCode } : {}), ...(ref ? { ref } : {}) } }),
   quoteOrder: (ticketTypeId: string, quantity: number, promoCode: string) =>
     request<OrderQuote>("/api/orders/quote", { method: "POST", body: { ticketTypeId, quantity, promoCode } }),
   order: (reference: string) => request<OrderStatusResponse>(`/api/orders/${encodeURIComponent(reference)}`),
@@ -165,7 +194,8 @@ export const api = {
       method: "POST",
       body: { reason, details: details || undefined },
     }),
-  orders: () => request<OrderHistory>("/api/orders"),
+  transactions: () => request<TransactionsPage>("/api/transactions"),
+  ticket: (code: string) => request<TicketPage>(`/api/tickets/${encodeURIComponent(code)}`),
   tickets: () => request<{ tickets: Ticket[]; guestEvents?: GuestEvent[] }>("/api/tickets"),
   transferTicket: (code: string, email: string) =>
     request<{ to: string }>(`/api/tickets/${encodeURIComponent(code)}/transfer`, { method: "POST", body: { email } }),

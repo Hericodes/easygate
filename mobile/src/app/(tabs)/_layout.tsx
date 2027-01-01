@@ -1,13 +1,18 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { useEffect, useState } from "react";
-import { AppState, type ColorValue } from "react-native";
+import { useEffect } from "react";
+import { AppState, StyleSheet, View, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bell } from "../../components/Bell";
+import { Button } from "../../components/ui";
 import { useAuth } from "../../context/auth";
-import { api } from "../../lib/api";
 import { checkUnread } from "../../lib/notifications";
-import { colors, fonts } from "../../theme";
+import { isOrganizer } from "../../lib/roles";
+import { checkScanAccess, forgetScanAccess } from "../../lib/scan-access";
+import { nextTicket } from "../../lib/tickets";
+import { colors, fonts, space } from "../../theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -17,32 +22,39 @@ const icon =
     <Ionicons name={focused ? focusedName : name} color={typeof color === "number" ? undefined : (color ?? undefined)} size={size} />
   );
 
+/**
+ * The tab bar, as on the website's phone view. The middle button is the quick action: your next ticket, or the ticket
+ * scanner for organizers, who also get their Dashboard in place of Explore (which they reach from Home).
+ */
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const userId = useAuth().user?.id;
+  const router = useRouter();
+  const { user } = useAuth();
+  const userId = user?.id;
   const signedIn = userId !== undefined;
-  // The Scan tab appears only for organizers and door staff with events to scan.
-  const [canScan, setCanScan] = useState(false);
+  const organizer = isOrganizer(user);
 
   useEffect(() => {
-    setCanScan(false);
+    forgetScanAccess();
     if (!signedIn) return;
-    const check = () =>
-      api
-        .scanEvents()
-        .then(({ events }) => setCanScan(events.length > 0))
-        .catch(() => {
-          // Offline or failed: keep whatever we knew.
-        });
-    void check();
-    void checkUnread();
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") return;
-      void check();
+    const check = () => {
+      void checkScanAccess();
       void checkUnread();
+    };
+    check();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
     });
     return () => sub.remove();
   }, [signedIn, userId]);
+
+  const openPass = async () => {
+    if (!user) return router.push("/login");
+    if (organizer) return router.push("/scan");
+    const ticket = await nextTicket();
+    if (ticket) router.push({ pathname: "/ticket/[code]", params: { code: ticket.code } });
+    else router.navigate("/tickets");
+  };
 
   return (
     <Tabs
@@ -51,7 +63,12 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 20, color: colors.ink },
         headerTitleAlign: "left",
-        headerRight: () => (signedIn ? <Bell /> : null),
+        headerRight: () =>
+          signedIn ? (
+            <Bell />
+          ) : (
+            <Button title="Sign up" onPress={() => router.push("/signup")} style={{ minHeight: 36, paddingHorizontal: 14, marginRight: space.lg }} />
+          ),
         sceneStyle: { backgroundColor: colors.page },
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,
@@ -60,14 +77,45 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Explore", tabBarIcon: icon("compass-outline", "compass") }} />
-      <Tabs.Screen name="tickets" options={{ title: "My tickets", tabBarIcon: icon("ticket-outline", "ticket") }} />
-      <Tabs.Screen name="saved" options={{ title: "Saved", tabBarIcon: icon("heart-outline", "heart") }} />
       <Tabs.Screen
-        name="scan"
-        options={{ title: "Scan", href: canScan ? undefined : null, tabBarIcon: icon("scan-outline", "scan") }}
+        name="index"
+        options={{
+          title: "Home",
+          headerTitle: () => (
+            <Image source={require("../../../assets/brand/logo.png")} style={styles.logo} contentFit="contain" contentPosition="left" accessibilityLabel="Look4Event" />
+          ),
+          tabBarIcon: icon("home-outline", "home"),
+        }}
       />
-      <Tabs.Screen name="profile" options={{ title: "Profile", tabBarIcon: icon("person-outline", "person") }} />
+      <Tabs.Screen name="tickets" options={{ title: "My tickets", tabBarIcon: icon("ticket-outline", "ticket") }} />
+      <Tabs.Screen
+        name="pass"
+        options={{
+          title: organizer ? "Scan" : "My pass",
+          tabBarAccessibilityLabel: organizer ? "Scan tickets" : "Show my next ticket",
+          tabBarActiveTintColor: colors.brand,
+          tabBarInactiveTintColor: colors.brand,
+          tabBarIcon: () => (
+            <View style={styles.pass}>
+              <Ionicons name={organizer ? "scan" : "qr-code"} size={18} color={colors.white} />
+            </View>
+          ),
+        }}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            void openPass();
+          },
+        }}
+      />
+      <Tabs.Screen name="explore" options={{ title: "Explore", href: organizer ? null : undefined, tabBarIcon: icon("compass-outline", "compass") }} />
+      <Tabs.Screen name="dashboard" options={{ title: "Dashboard", href: organizer ? undefined : null, tabBarIcon: icon("grid-outline", "grid") }} />
+      <Tabs.Screen name="profile" options={{ title: signedIn ? "Profile" : "Log in", tabBarIcon: icon("person-outline", "person") }} />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  logo: { width: 118, height: 36 },
+  pass: { width: 44, height: 30, borderRadius: 9, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
+});

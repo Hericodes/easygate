@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
 import { Avatar } from "../../components/Avatar";
-import { EventCard } from "../../components/EventCard";
+import { EventGrid } from "../../components/EventCard";
 import { Button, ErrorState, Loading, Muted, SectionTitle, Text, Title } from "../../components/ui";
 import { useAuth } from "../../context/auth";
 import { useApi } from "../../hooks/useApi";
@@ -68,11 +68,7 @@ export default function OrganizerScreen() {
         {events.length === 0 ? (
           <Muted>Nothing coming up right now. Follow {o.name} to get an email when they announce their next event.</Muted>
         ) : (
-          <View style={{ gap: space.lg }}>
-            {events.map((e) => (
-              <EventCard key={e.id} event={e} />
-            ))}
-          </View>
+          <EventGrid events={events} />
         )}
       </View>
     </ScrollView>

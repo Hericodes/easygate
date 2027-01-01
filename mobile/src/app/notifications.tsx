@@ -26,7 +26,7 @@ export default function NotificationsScreen() {
   if (loading) return <Loading />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
 
-  /** Opens the matching screen in the app, or the website for things the app doesn't have (organizer and admin tools). */
+  /** Opens the matching screen in the app, or the website for anything the app doesn't have. */
   const open = (href: string) => {
     const screen = appScreen(href);
     if (screen) router.push(screen);

@@ -1,16 +1,16 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { api, errorMessage } from "../lib/api";
 import { money } from "../lib/format";
-import { colors, fonts, radius, space } from "../theme";
+import { colors, radius, space } from "../theme";
+import { Pick } from "./Pick";
 import { Button, Field, Muted, Notice, Text } from "./ui";
 
 /** The same reasons as the website (web/src/lib/refund-reasons.ts): the server accepts only these. */
 const REASONS = ["I can't make the new date or time", "I can't get to the new venue", "Something else"];
 
 /** "Ask for a refund" on an order whose event changed after it was bought. An admin answers by email. */
-export function RefundAsk({ reference, amountKobo, onSent }: { reference: string; amountKobo: number; onSent: () => void }) {
+export function RefundAsk({ reference, amountKobo, quantity = 1, onSent }: { reference: string; amountKobo: number; quantity?: number; onSent: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState("");
@@ -34,7 +34,8 @@ export function RefundAsk({ reference, amountKobo, onSent }: { reference: string
   return (
     <View style={styles.box}>
       <Text style={{ color: colors.warning, lineHeight: 20 }}>
-        The organizer changed this event's date, time or venue. Can't make it anymore?
+        The organizer changed this event's date, time or venue after you bought your ticket. If you can't make it anymore, you can ask for a refund before it starts.
+        {quantity > 1 ? ` It covers your whole order (${quantity} tickets).` : ""}
       </Text>
       {!open ? (
         <Button title="Ask for a refund" variant="secondary" onPress={() => setOpen(true)} style={{ minHeight: 42 }} />
@@ -42,16 +43,7 @@ export function RefundAsk({ reference, amountKobo, onSent }: { reference: string
         <>
           <Muted style={{ fontSize: 13 }}>If it's approved, you get back everything you paid: {money(amountKobo)}, service fee included.</Muted>
           {REASONS.map((r) => (
-            <Pressable
-              key={r}
-              onPress={() => setReason(r)}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: reason === r }}
-              style={styles.reason}
-            >
-              <Ionicons name={reason === r ? "radio-button-on" : "radio-button-off"} size={20} color={reason === r ? colors.brand : colors.muted} />
-              <Text style={{ flex: 1, fontFamily: fonts.medium }}>{r}</Text>
-            </Pressable>
+            <Pick key={r} title={r} on={reason === r} onPress={() => setReason(r)} />
           ))}
           <Field label="Anything else? (optional)" value={details} onChangeText={setDetails} maxLength={300} multiline />
           {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -65,5 +57,4 @@ export function RefundAsk({ reference, amountKobo, onSent }: { reference: string
 
 const styles = StyleSheet.create({
   box: { gap: space.md, backgroundColor: colors.warningSoft, borderRadius: radius.md, padding: space.md, marginTop: space.sm },
-  reason: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 32 },
 });

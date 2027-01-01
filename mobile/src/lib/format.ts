@@ -49,6 +49,25 @@ export function shortDate(d: Date | string) {
   return `${p.day} ${p.month} ${p.year}`;
 }
 
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "December 2026" */
+export function monthYear(d: Date | string) {
+  const p = dateParts(d);
+  return `${LONG_MONTHS[MONTHS.indexOf(p.month)]} ${p.year}`;
+}
+
+/** "just now", "5m ago", "3h ago", "2d ago", then "12 Nov". */
+export function timeAgo(d: Date | string) {
+  const diff = Date.now() - new Date(d).getTime();
+  if (diff < 60e3) return "just now";
+  if (diff < 3600e3) return `${Math.floor(diff / 60e3)}m ago`;
+  if (diff < 864e5) return `${Math.floor(diff / 3600e3)}h ago`;
+  if (diff < 7 * 864e5) return `${Math.floor(diff / 864e5)}d ago`;
+  const p = dateParts(d);
+  return `${p.day} ${p.month}`;
+}
+
 /** "8:00 pm" */
 export function timeOnly(d: Date | string) {
   return dateParts(d).time;
@@ -57,6 +76,12 @@ export function timeOnly(d: Date | string) {
 function dayKey(d: Date) {
   const lagos = new Date(d.getTime() + LAGOS_OFFSET_MS);
   return `${lagos.getUTCFullYear()}-${lagos.getUTCMonth()}-${lagos.getUTCDate()}`;
+}
+
+/** A time on a day from now, in Lagos: lagosTime(1, 18) is tomorrow at 6 pm. */
+export function lagosTime(daysAhead: number, hour: number) {
+  const day = new Date(Date.now() + LAGOS_OFFSET_MS + daysAhead * 864e5);
+  return new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour) - LAGOS_OFFSET_MS);
 }
 
 /** "Today", "Tomorrow" or "This week" (Lagos time), otherwise null. */
@@ -92,14 +117,35 @@ export function lowestPrice(ticketTypes: readonly { priceKobo: number }[]) {
   return ticketTypes.length ? Math.min(...ticketTypes.map((t) => t.priceKobo)) : 0;
 }
 
-/**
- * True once an event is over: at its end time, but never more than 7 days after it starts (the same rule
- * as the website); 6 hours after it starts if it has no end time.
- */
-export function hasEnded(event: { startsAt: string; endsAt?: string | null }) {
+/** How many people have a ticket. */
+export const goingCount = (ticketTypes: readonly { sold: number }[]) => ticketTypes.reduce((n, t) => n + t.sold, 0);
+
+/** Longest an event can run, and how long one with no end time is taken to last (the same rules as the website). */
+export const MAX_EVENT_DAYS = 7;
+const DEFAULT_EVENT_HOURS = 6;
+
+/** When an event is over, in milliseconds. */
+export function endTime(event: { startsAt: string; endsAt?: string | null }) {
   const start = new Date(event.startsAt).getTime();
-  const end = event.endsAt ? Math.min(new Date(event.endsAt).getTime(), start + 7 * 864e5) : start + 6 * 3600e3;
-  return Date.now() > end;
+  return event.endsAt ? Math.min(new Date(event.endsAt).getTime(), start + MAX_EVENT_DAYS * 864e5) : start + DEFAULT_EVENT_HOURS * 3600e3;
 }
+
+/** Why an event's start and end times aren't allowed, or null if they're fine. */
+export function eventTimesProblem(startsAt: Date, endsAt: Date) {
+  if (endsAt <= startsAt) return "The event must end after it starts";
+  if (endsAt.getTime() - startsAt.getTime() > MAX_EVENT_DAYS * 864e5) return `An event can run for at most ${MAX_EVENT_DAYS} days. Check the end date.`;
+  return null;
+}
+
+/** "2 days 5 hours 30 min" */
+export function duration(from: Date, to: Date) {
+  const mins = Math.round((to.getTime() - from.getTime()) / 60_000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  const rest = mins % 60;
+  return [days && plural(days, "day"), hours && plural(hours, "hour"), rest && `${rest} min`].filter(Boolean).join(" ");
+}
+
+export const hasEnded = (event: { startsAt: string; endsAt?: string | null }) => Date.now() > endTime(event);
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

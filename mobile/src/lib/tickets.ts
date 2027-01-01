@@ -5,11 +5,10 @@ import type { GuestEvent, Ticket } from "./types";
 
 export type TicketStatus = "valid" | "used" | "ended" | "refunded";
 
-export function ticketStatus(t: Ticket): TicketStatus {
-  if (t.voidedAt) return "refunded";
+export function ticketStatus(t: Pick<Ticket, "voidedAt" | "checkedInAt" | "event">): TicketStatus {
+  if (t.voidedAt || t.event.cancelledAt) return "refunded";
   if (t.checkedInAt) return "used";
-  // /api/tickets doesn't include the end time, so an event counts as over 6 hours after it starts.
-  if (hasEnded({ startsAt: t.event.startsAt })) return "ended";
+  if (hasEnded(t.event)) return "ended";
   return "valid";
 }
 
@@ -17,7 +16,7 @@ export const STATUS_LABEL: Record<TicketStatus, { label: string; tone: "success"
   valid: { label: "Valid", tone: "success" },
   used: { label: "Used", tone: "info" },
   ended: { label: "Event ended", tone: "info" },
-  refunded: { label: "Refunded or cancelled", tone: "danger" },
+  refunded: { label: "Refunded", tone: "danger" },
 };
 
 type Cached = { tickets: Ticket[]; guestEvents?: GuestEvent[]; savedAt: string };
@@ -36,6 +35,21 @@ export async function loadTickets(): Promise<{ tickets: Ticket[]; guestEvents: G
     const cached = await loadJson<Cached | null>(cacheKeys.tickets, null);
     if (cached) return { tickets: cached.tickets, guestEvents: cached.guestEvents ?? [], offline: true, savedAt: cached.savedAt };
     throw err;
+  }
+}
+
+const soonest = (tickets: Ticket[]) =>
+  tickets.filter((t) => ticketStatus(t) === "valid").sort((a, b) => a.event.startsAt.localeCompare(b.event.startsAt))[0] ?? null;
+
+/** The next ticket you can use: from the copy on this phone, so it opens at once (even offline), or from the website. */
+export async function nextTicket() {
+  const cached = await loadJson<Cached | null>(cacheKeys.tickets, null);
+  const saved = cached ? soonest(cached.tickets) : null;
+  if (saved) return saved;
+  try {
+    return soonest((await loadTickets()).tickets);
+  } catch {
+    return null;
   }
 }
 

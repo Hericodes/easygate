@@ -26,6 +26,7 @@ export const colors = {
 export const fonts = {
   display: "Fraunces_700Bold",
   displayRegular: "Fraunces_500Medium",
+  displayItalic: "Fraunces_500Medium_Italic",
   body: "Geist_400Regular",
   medium: "Geist_500Medium",
   semibold: "Geist_600SemiBold",

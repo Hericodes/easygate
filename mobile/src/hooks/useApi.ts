@@ -11,6 +11,7 @@ export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const mounted = useRef(true);
+  const turn = useRef(0); // only the newest load counts, e.g. after quickly changing tabs
   const loadRef = useRef(load);
   loadRef.current = load;
   const hasData = useRef(false);
@@ -24,17 +25,19 @@ export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []) {
   }, []);
 
   const run = useCallback(async (mode: "load" | "refresh" | "quiet") => {
+    const mine = ++turn.current;
+    const current = () => mounted.current && mine === turn.current;
     if (mode === "refresh") setRefreshing(true);
     if (mode === "load") setLoading(true);
     try {
       const result = await loadRef.current();
-      if (!mounted.current) return;
+      if (!current()) return;
       setData(result);
       setError(null);
     } catch (err) {
-      if (mounted.current) setError(errorMessage(err));
+      if (current()) setError(errorMessage(err));
     } finally {
-      if (mounted.current) {
+      if (current()) {
         setLoading(false);
         setRefreshing(false);
       }
