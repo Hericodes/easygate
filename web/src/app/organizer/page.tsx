@@ -175,7 +175,7 @@ export default async function OrganizerDashboard({ searchParams }: { searchParam
           <p className="mt-2 text-3xl font-extrabold tabular-nums">{money(balance.availableKobo)}</p>
           <p className="text-sm text-muted">
             ready to withdraw · {money(balance.earnedKobo)} earned in all
-            {balance.upcomingKobo > 0 ? ` (${money(balance.upcomingKobo)} unlocks after upcoming events)` : ""}
+            {balance.lockedKobo > 0 ? ` (${money(balance.lockedKobo)} unlocks after upcoming events)` : ""}
           </p>
           <Link href="/organizer/payouts" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
             Earnings & payouts <ChevronRightIcon className="h-4 w-4" />

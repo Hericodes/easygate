@@ -25,6 +25,16 @@ export const PAYOUT_PROMISE_HOURS = 48;
 /** The smallest withdrawal an organizer can make (Look4Event pays the transfer fee). */
 export const MIN_WITHDRAWAL_KOBO = 1_000_00;
 
+/**
+ * Verified organizers can withdraw this share of an upcoming event's ticket money as tickets sell;
+ * the rest unlocks when the event ends (a cushion for refunds if it's cancelled).
+ * Unverified organizers wait for the event to end for all of it.
+ */
+export const EARLY_RELEASE_PERCENT = 70;
+
+/** The part of an upcoming event's money a verified organizer can withdraw before it ends. */
+export const earlyRelease = (upcomingKobo: number) => Math.floor((Math.max(0, upcomingKobo) * EARLY_RELEASE_PERCENT) / 100);
+
 /** The service fee on one ticket, rounded to whole naira. Free tickets have no fee. */
 export function ticketFee(priceKobo: number) {
   if (priceKobo <= 0) return 0;

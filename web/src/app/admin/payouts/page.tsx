@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { balances } from "@/lib/payouts";
-import { PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
+import { EARLY_RELEASE_PERCENT, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
 import RecordPayoutForm from "@/components/RecordPayoutForm";
@@ -50,6 +50,7 @@ export default async function AdminPayouts() {
     include: { organizer: { select: { id: true, name: true, email: true, role: true, organizerVerifiedAt: true, payoutAccount: true } } },
   });
   const byId = new Map(people.map((p) => [p.id, p]));
+  const balanceOf = new Map(all.map((b) => [b.organizerId, b]));
   const sum = (f: (b: (typeof all)[number]) => number) => all.reduce((n, b) => n + f(b), 0);
   const held = sum((b) => Math.max(0, b.balanceKobo));
   const available = sum((b) => b.availableKobo);
@@ -61,7 +62,7 @@ export default async function AdminPayouts() {
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Held for organizers" value={money(held)} hint="Keep this much in Avenz Lab's balance for them" icon={<LandmarkIcon className="h-5 w-5" />} />
-        <StatTile label="Withdrawable now" value={money(available)} hint="From events that have ended" icon={<CalendarIcon className="h-5 w-5" />} delay={60} />
+        <StatTile label="Withdrawable now" value={money(available)} hint={`Ended events, plus ${EARLY_RELEASE_PERCENT}% of upcoming sales for verified organizers`} icon={<CalendarIcon className="h-5 w-5" />} delay={60} />
         <StatTile label="Payout requests" value={money(pending)} hint={`${requests.length} waiting for you to send`} icon={<BanknoteIcon className="h-5 w-5" />} delay={120} />
         <StatTile
           label="Look4Event fees"
@@ -110,6 +111,17 @@ export default async function AdminPayouts() {
                       <span className="text-hot">No bank account saved: decline it and ask the organizer to add one.</span>
                     )}
                   </div>
+                  {(() => {
+                    // Their balance after this request is less than what's still to come from upcoming events,
+                    // so part of it is early money (EARLY_RELEASE_PERCENT) for events that haven't happened yet.
+                    const b = balanceOf.get(p.organizer.id);
+                    return b && b.upcomingKobo > 0 && b.balanceKobo < b.upcomingKobo ? (
+                      <p className="rounded-xl bg-sand/60 px-3 py-2 text-xs text-ink">
+                        Part of this is early money ({EARLY_RELEASE_PERCENT}% of ticket sales) for events that haven&apos;t happened yet.
+                        If one is cancelled, its refunds come out of this organizer&apos;s next earnings.
+                      </p>
+                    ) : null;
+                  })()}
                   {!isVerifiedOrganizer(p.organizer) && (
                     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                       <p className="min-w-0 flex-1">

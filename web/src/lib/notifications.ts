@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 import { isAdmin, isOrganizer, type SessionUser } from "./auth";
-import { dateParts, naira, soonLabel } from "./format";
+import { dateParts, money, naira, soonLabel } from "./format";
 
 /** Cookie holding when the user last opened the notifications page (ms timestamp). */
 export const SEEN_COOKIE = "eg_notif_seen";
@@ -115,8 +115,20 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
     admin
       ? prisma.order.findMany({ where: { refundAskStatus: "PENDING" }, select: { refundAskedAt: true }, orderBy: { refundAskedAt: "desc" } })
       : Promise.resolve([]),
+    admin
+      ? prisma.payout.findMany({ where: { kind: "WITHDRAWAL", status: "PENDING" }, select: { createdAt: true, amountKobo: true }, orderBy: { createdAt: "desc" } })
+      : Promise.resolve([]),
+    // Your payout requests an admin has dealt with: sent, declined or returned by the bank.
+    organizer
+      ? prisma.payout.findMany({
+          where: { organizerId: user.id, kind: "WITHDRAWAL", status: { in: ["SUCCESS", "FAILED", "REVERSED"] }, completedAt: { gte: new Date(now - 14 * DAY) } },
+          select: { id: true, status: true, amountKobo: true, completedAt: true, failureReason: true },
+          orderBy: { completedAt: "desc" },
+          take: 5,
+        })
+      : Promise.resolve([]),
   ]);
-  const [[tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents], [refunds, cancelled, received, doorDuty, followedEvents, refundAsks]] =
+  const [[tickets, pending, application, waiting, sales, eventsToReview, reviewedEvents], [refunds, cancelled, received, doorDuty, followedEvents, refundAsks, payoutRequests, payoutsDone]] =
     await Promise.all([batchA, batchB]);
 
   const notes: Notice[] = [];
@@ -282,6 +294,39 @@ export async function getNotifications(user: SessionUser): Promise<Notice[]> {
       body: "Buyers asked for a refund after an event changed. Answer before the event starts.",
       href: "/admin/orders?status=ASKED",
       at: refundAsks[0].refundAskedAt ?? new Date(now),
+    });
+  }
+
+  if (payoutRequests.length) {
+    const total = payoutRequests.reduce((n, p) => n + p.amountKobo, 0);
+    notes.push({
+      id: "admin-payouts",
+      kind: "admin",
+      title: `${payoutRequests.length} payout request${payoutRequests.length === 1 ? "" : "s"} waiting (${money(total)})`,
+      body: "Send the money by bank transfer, then mark each one as paid so the organizer is told.",
+      href: "/admin/payouts#requests",
+      at: payoutRequests[0].createdAt,
+    });
+  }
+
+  for (const p of payoutsDone) {
+    const amount = money(p.amountKobo);
+    const reason = p.failureReason ? ` Reason: ${p.failureReason}` : "";
+    notes.push({
+      id: `payout-${p.id}-${p.status}`,
+      kind: "payment",
+      title:
+        p.status === "SUCCESS"
+          ? `${amount} has been sent to your bank`
+          : p.status === "FAILED"
+            ? `Your payout request for ${amount} was declined`
+            : `Your bank sent back the payout of ${amount}`,
+      body:
+        p.status === "SUCCESS"
+          ? "Most banks show it within minutes; some take a few hours."
+          : `The money is back in your balance, so you can request it again.${reason}`,
+      href: "/organizer/payouts",
+      at: p.completedAt ?? new Date(now),
     });
   }
 

@@ -4,9 +4,9 @@ import { UserError } from "./api";
 import { audit } from "./audit";
 import { balanceFor } from "./payouts";
 import { later } from "./later";
-import { sendWithdrawalUpdate } from "./notify";
+import { sendWithdrawalRequestToAdmins, sendWithdrawalUpdate } from "./notify";
 import { money } from "./format";
-import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS } from "./pricing";
+import { EARLY_RELEASE_PERCENT, MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS } from "./pricing";
 import { assertVerifiedForPayout } from "./organizer-verification";
 
 export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
@@ -15,14 +15,16 @@ export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
  * Organizer payouts. Ticket money is collected by Avenz Lab (Look4Event's payment partner) through its payment hub,
  * and Look4Event holds no payment-provider key, so nothing is sent automatically:
  *
- *   1. the organizer requests a payout (only money from events that have ended; see lib/payouts.ts). It shows as
- *      "Requested" and the amount is set aside at once, so it can't be requested twice;
+ *   1. the organizer requests a payout (verified organizers: 70% of upcoming events' ticket money plus everything from
+ *      ended events; others: only ended events; see lib/payouts.ts). It shows as "Requested", the amount is set aside
+ *      at once so it can't be requested twice, and admins are alerted (email + the notifications bell);
  *   2. an admin sends the money to the organizer's saved bank account outside the app, then marks the request Paid
  *      with the bank transfer reference, or declines it with a reason (the money goes back to the balance);
  *   3. a paid payout the bank returned can be marked Reversed (the money goes back to the balance).
  *
  * Safety: a new or changed bank account can't receive a payout for 24 hours, an organizer must be verified by an admin
- * before a request can be marked paid (see lib/organizer-verification.ts), and the organizer is emailed at each step.
+ * before a request can be marked paid (see lib/organizer-verification.ts), and the organizer is emailed at each step
+ * and sees it in their notifications.
  * Statuses (Payout.kind WITHDRAWAL): PENDING (requested) → SUCCESS (paid) → REVERSED, or PENDING → FAILED (declined).
  */
 
@@ -54,7 +56,9 @@ export async function requestWithdrawal(user: { id: string; name: string }, amou
     if (amountKobo > balance.availableKobo) {
       throw new UserError(
         balance.availableKobo < MIN_WITHDRAWAL_KOBO
-          ? "Nothing to withdraw yet. Money for an event becomes available once the event has ended."
+          ? balance.verified
+            ? `Nothing to withdraw yet. ${EARLY_RELEASE_PERCENT}% of each ticket sale becomes available as tickets sell, and the rest when the event ends.`
+            : "Nothing to withdraw yet. Money for an event becomes available once the event has ended."
           : `You can request up to ${money(balance.availableKobo)} right now.`,
       );
     }
@@ -78,6 +82,7 @@ export async function requestWithdrawal(user: { id: string; name: string }, amou
     summary: `${user.name} requested a payout of ${money(amountKobo)}`,
   });
   later(() => sendWithdrawalUpdate(payout.id));
+  later(() => sendWithdrawalRequestToAdmins(payout.id));
   return payout;
 }
 

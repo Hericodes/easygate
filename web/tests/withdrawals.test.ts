@@ -1,15 +1,23 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { createOrder, fulfillOrder } from "@/lib/tickets";
 import { balanceFor } from "@/lib/payouts";
 import { accountHoldUntil, MIN_WITHDRAWAL_KOBO, requestWithdrawal, settleWithdrawal } from "@/lib/withdrawals";
+import { getNotifications } from "@/lib/notifications";
 import { makeEvent, makeUser, resetDb } from "./helpers";
 
 beforeEach(resetDb);
 
-/** An organizer with `tickets` N2,000 tickets sold, a bank account past its 24-hour hold, and the event ended or not. */
-async function organizerWithSales({ tickets = 3, ended = true, accountAgeHours = 48 } = {}) {
+/**
+ * An organizer with `tickets` N2,000 tickets sold, a bank account past its 24-hour hold, the event ended or not,
+ * and verified by an admin or not.
+ */
+async function organizerWithSales({ tickets = 3, ended = true, accountAgeHours = 48, verified = true } = {}) {
   const { event, ticketType, organizer } = await makeEvent({ priceKobo: 200_000 });
+  if (!verified) {
+    await prisma.user.update({ where: { id: organizer.id }, data: { organizerVerifiedAt: null } });
+    organizer.organizerVerifiedAt = null;
+  }
   const { order } = await createOrder({ user: await makeUser(), ticketTypeId: ticketType.id, quantity: tickets });
   await fulfillOrder(order.reference, order.amountKobo);
   if (ended) await prisma.event.update({ where: { id: event.id }, data: { startsAt: new Date(Date.now() - 2 * 864e5), endsAt: null } });
@@ -29,17 +37,49 @@ async function organizerWithSales({ tickets = 3, ended = true, accountAgeHours =
 const admin = () => makeUser({ role: "ADMIN" });
 
 describe("payout requests", () => {
-  it("only counts money from events that have ended", async () => {
-    const { organizer, event } = await organizerWithSales({ ended: false });
+  it("unverified organizers only get money from events that have ended", async () => {
+    const { organizer, event } = await organizerWithSales({ ended: false, verified: false });
     let b = await balanceFor(organizer.id);
     expect(b.earnedKobo).toBe(600_000); // the organizer keeps the full N2,000 x 3
     expect(b.upcomingKobo).toBe(600_000);
+    expect(b.verified).toBe(false);
+    expect(b.lockedKobo).toBe(600_000);
     expect(b.availableKobo).toBe(0);
     await expect(requestWithdrawal(organizer, 100_000)).rejects.toThrow("once the event has ended");
 
     await prisma.event.update({ where: { id: event.id }, data: { startsAt: new Date(Date.now() - 2 * 864e5) } });
     b = await balanceFor(organizer.id);
     expect(b.availableKobo).toBe(600_000);
+  });
+
+  it("verified organizers get 70% as tickets sell and the rest when the event ends", async () => {
+    const { organizer, event } = await organizerWithSales({ ended: false });
+    let b = await balanceFor(organizer.id);
+    expect(b).toMatchObject({ verified: true, upcomingKobo: 600_000, earlyKobo: 420_000, lockedKobo: 180_000, availableKobo: 420_000 });
+    await expect(requestWithdrawal(organizer, 420_100)).rejects.toThrow("up to");
+    await requestWithdrawal(organizer, 420_000);
+    await expect(requestWithdrawal(organizer, MIN_WITHDRAWAL_KOBO)).rejects.toThrow("70% of each ticket sale");
+
+    // Another sale releases 70% of it too.
+    const tt = await prisma.ticketType.findFirstOrThrow({ where: { eventId: event.id } });
+    const { order } = await createOrder({ user: await makeUser(), ticketTypeId: tt.id, quantity: 1 });
+    await fulfillOrder(order.reference, order.amountKobo);
+    expect((await balanceFor(organizer.id)).availableKobo).toBe(140_000);
+
+    await prisma.event.update({ where: { id: event.id }, data: { startsAt: new Date(Date.now() - 2 * 864e5) } });
+    b = await balanceFor(organizer.id);
+    expect(b.lockedKobo).toBe(0);
+    expect(b.availableKobo).toBe(800_000 - 420_000);
+  });
+
+  it("a cancelled event's refunds after an early payout leave the organizer owing", async () => {
+    const { organizer } = await organizerWithSales({ ended: false });
+    await requestWithdrawal(organizer, 420_000);
+    // The event is cancelled and every ticket refunded: nothing was earned, but 420,000 went out.
+    await prisma.order.updateMany({ where: { event: { organizerId: organizer.id } }, data: { status: "REFUNDED" } });
+    const b = await balanceFor(organizer.id);
+    expect(b.balanceKobo).toBe(-420_000);
+    expect(b.availableKobo).toBe(0);
   });
 
   it("records a request for an admin to pay and sets the money aside", async () => {
@@ -132,5 +172,35 @@ describe("payout requests", () => {
     const manual = await prisma.payout.create({ data: { organizerId: organizer.id, amountKobo: 10_000, kind: "MANUAL", status: "SUCCESS" } });
     await expect(settleWithdrawal(manual.id, "REVERSED", { adminId: a.id, reason: "x" })).rejects.toThrow("not found");
     await expect(settleWithdrawal("nope", "SUCCESS", { adminId: a.id, reference: "x" })).rejects.toThrow("not found");
+  });
+});
+
+describe("who is told", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("emails the admins and shows the request in their notifications", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { organizer } = await organizerWithSales();
+    await requestWithdrawal(organizer, 250_000);
+    await vi.waitFor(() => expect(log.mock.calls.some((c) => String(c[0]).includes("[Payout request] ₦2,500"))).toBe(true));
+
+    const notes = await getNotifications(await admin());
+    expect(notes.find((n) => n.id === "admin-payouts")?.title).toBe("1 payout request waiting (₦2,500)");
+  });
+
+  it("tells the organizer in their notifications when it's paid or declined", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const { organizer } = await organizerWithSales();
+    const a = await admin();
+    const paid = await requestWithdrawal(organizer, 250_000);
+    const declined = await requestWithdrawal(organizer, 100_000);
+    expect((await getNotifications(organizer)).some((n) => n.id.startsWith("payout-"))).toBe(false);
+
+    await settleWithdrawal(paid.id, "SUCCESS", { adminId: a.id, reference: "FT1" });
+    await settleWithdrawal(declined.id, "FAILED", { adminId: a.id, reason: "Wrong account" });
+    const notes = await getNotifications(organizer);
+    expect(notes.find((n) => n.id === `payout-${paid.id}-SUCCESS`)?.title).toBe("₦2,500 has been sent to your bank");
+    expect(notes.find((n) => n.id === `payout-${declined.id}-FAILED`)?.body).toContain("Reason: Wrong account");
+    expect((await getNotifications(a)).some((n) => n.id === "admin-payouts")).toBe(false);
   });
 });

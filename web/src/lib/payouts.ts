@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { hasEnded } from "./format";
+import { isVerifiedOrganizer } from "./auth";
+import { earlyRelease } from "./pricing";
 
 /**
  * What Look4Event owes each organizer.
@@ -10,8 +12,10 @@ import { hasEnded } from "./format";
  *   clawback   = refunds of those old split sales (the organizer got the money, Look4Event paid the refund)
  *   paid out   = payout requests (requested or paid) + payouts recorded by admins; declined requests don't count
  *   balance    = earned - clawback - paid out              (negative: the organizer owes Look4Event)
- *   available  = what can be withdrawn now: the same sum, but only counting events that have ended
- *                (money for upcoming events stays put in case the event is cancelled and refunded)
+ *   locked     = money from events that haven't ended that can't be withdrawn yet: for verified organizers
+ *                the 30% left after EARLY_RELEASE_PERCENT, for everyone else all of it (it stays put in case
+ *                the event is cancelled and refunded)
+ *   available  = balance - locked (never below zero)
  */
 export type Balance = {
   organizerId: string;
@@ -20,6 +24,9 @@ export type Balance = {
   splitKobo: number; // old sales paid straight to the organizer by Paystack
   earnedKobo: number; // owed through withdrawals and payouts
   upcomingKobo: number; // part of earned from events that haven't ended yet
+  verified: boolean; // verified organizers can withdraw part of upcomingKobo early
+  earlyKobo: number; // part of upcomingKobo that can be withdrawn before the events end
+  lockedKobo: number; // part of upcomingKobo that unlocks when the events end
   clawbackKobo: number;
   paidOutKobo: number; // completed or on the way
   pendingKobo: number; // payout requests an admin hasn't marked paid yet (part of paidOut)
@@ -34,6 +41,9 @@ const empty = (organizerId: string): Balance => ({
   splitKobo: 0,
   earnedKobo: 0,
   upcomingKobo: 0,
+  verified: false,
+  earlyKobo: 0,
+  lockedKobo: 0,
   clawbackKobo: 0,
   paidOutKobo: 0,
   pendingKobo: 0,
@@ -88,11 +98,19 @@ export async function balances(organizerId?: string, db: Prisma.TransactionClien
     b.paidOutKobo += p._sum.amountKobo ?? 0;
     if (p.status === "PENDING") b.pendingKobo += p._sum.amountKobo ?? 0;
   }
-  for (const b of map.values()) {
-    b.balanceKobo = b.earnedKobo - b.clawbackKobo - b.paidOutKobo;
-    b.availableKobo = Math.max(0, b.balanceKobo - b.upcomingKobo);
-  }
   if (organizerId && !map.has(organizerId)) map.set(organizerId, empty(organizerId));
+  const people = await db.user.findMany({
+    where: { id: { in: [...map.keys()] } },
+    select: { id: true, role: true, organizerVerifiedAt: true },
+  });
+  const verified = new Set(people.filter(isVerifiedOrganizer).map((p) => p.id));
+  for (const b of map.values()) {
+    b.verified = verified.has(b.organizerId);
+    b.earlyKobo = b.verified ? earlyRelease(b.upcomingKobo) : 0;
+    b.lockedKobo = b.upcomingKobo - b.earlyKobo;
+    b.balanceKobo = b.earnedKobo - b.clawbackKobo - b.paidOutKobo;
+    b.availableKobo = Math.max(0, b.balanceKobo - b.lockedKobo);
+  }
   return [...map.values()];
 }
 

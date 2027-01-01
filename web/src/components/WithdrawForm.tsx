@@ -21,9 +21,12 @@ export default function WithdrawForm({
   account,
   blockedReason,
   fixHref,
+  releaseRule,
 }: {
   availableKobo: number;
   minimumKobo: number;
+  /** When ticket money becomes withdrawable, in words (it differs for verified organizers). */
+  releaseRule?: string;
   account: Account | null;
   /** Why withdrawing isn't possible right now (no account, security wait), if so. */
   blockedReason?: string | null;
@@ -105,8 +108,8 @@ export default function WithdrawForm({
       <div className="flex items-start gap-3 rounded-xl bg-sand/60 p-4 text-sm text-ink">
         <ClockIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
         <p>
-          Nothing to withdraw yet. Ticket money becomes available as soon as each event ends; you can withdraw once there&apos;s at
-          least {money(minimumKobo)}.
+          Nothing to withdraw yet. {releaseRule ?? "Ticket money becomes available as soon as each event ends."} You can withdraw once
+          there&apos;s at least {money(minimumKobo)}.
         </p>
       </div>
     );

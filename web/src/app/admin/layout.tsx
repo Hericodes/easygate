@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdmin();
-  const [pendingEvents, pendingApplications, openHelp, refundsToRetry] = await Promise.all([
+  const [pendingEvents, pendingApplications, openHelp, refundsToRetry, payoutRequests] = await Promise.all([
     prisma.event.count({ where: { status: "PENDING" } }),
     // Organizers needing an admin: applications from before open hosting, and unverified ones who asked to be
     // verified or are waiting for a payout.
@@ -24,6 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     ]).then(([a, b]) => a + b),
     prisma.supportRequest.count({ where: { status: "OPEN" } }),
     prisma.order.count({ where: { status: "REFUND_PENDING", refundRequestedAt: null } }),
+    prisma.payout.count({ where: { kind: "WITHDRAWAL", status: "PENDING" } }),
   ]);
 
   return (
@@ -44,6 +45,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         pendingApplications={pendingApplications}
         openHelp={openHelp}
         refundsToRetry={refundsToRetry}
+        payoutRequests={payoutRequests}
       />
       {children}
     </div>

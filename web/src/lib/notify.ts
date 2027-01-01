@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import { issueToken } from "./auth-tokens";
+import { isVerifiedOrganizer } from "./auth";
 import { layout, sendEmail } from "./email";
 import { dateParts, money } from "./format";
 import { PAYOUT_PROMISE_HOURS } from "./pricing";
@@ -392,6 +393,35 @@ export async function sendWithdrawalUpdate(payoutId: string) {
     button: { label: "See your earnings", href: "/organizer/payouts" },
   });
   await sendEmail({ to: p.organizer.email, subject, html, text });
+}
+
+/**
+ * A new payout request: tell the admins (through the support inbox, like refund requests) so someone sends it.
+ * It also shows in admins' notifications and on the Payouts tab.
+ */
+export async function sendWithdrawalRequestToAdmins(payoutId: string) {
+  const p = await prisma.payout.findUnique({
+    where: { id: payoutId },
+    include: { organizer: { select: { name: true, email: true, role: true, organizerVerifiedAt: true } } },
+  });
+  if (!p || p.kind !== "WITHDRAWAL" || p.status !== "PENDING") return;
+  const amount = money(p.amountKobo);
+  const verified = isVerifiedOrganizer(p.organizer);
+  const { html, text } = layout({
+    heading: `Payout request: ${amount}`,
+    paragraphs: [
+      `${p.organizer.name} asked to be paid ${amount}. Send it by bank transfer, then tap Mark paid on the Payouts page so they're told it's been sent.`,
+      ...(verified ? [] : ["They aren't verified yet: verify them (call or WhatsApp, check the bank account name) before paying."]),
+    ],
+    details: [
+      ["Organizer", `${p.organizer.name} <${p.organizer.email}>`],
+      ["Amount", amount],
+      ...(p.note ? [["Account", p.note.replace(/^To /, "")] as [string, string]] : []),
+    ],
+    button: { label: "Open payout requests", href: "/admin/payouts#requests" },
+    footer: `Organizers are told they'll be paid within ${PAYOUT_PROMISE_HOURS} hours.`,
+  });
+  await sendEmail({ to: SITE.supportEmail, subject: `[Payout request] ${amount} for ${p.organizer.name}`, html, text, replyTo: p.organizer.email });
 }
 
 /** The payout bank account was added or changed (withdrawals to it start after the 24-hour hold). */

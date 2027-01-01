@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Payout, PayoutAccount } from "@prisma/client";
 import type { Balance } from "@/lib/payouts";
 import { money } from "@/lib/format";
-import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
+import { EARLY_RELEASE_PERCENT, MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import PayoutAccountForm from "./PayoutAccountForm";
 import WithdrawForm from "./WithdrawForm";
 import { AlertIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "./icons";
@@ -38,6 +38,11 @@ export default function EarningsView({
   blockedReason: string | null;
 }) {
   const paidKobo = balance.paidOutKobo - balance.pendingKobo + balance.splitKobo;
+  const early = EARLY_RELEASE_PERCENT;
+  /** When an upcoming event's money can be withdrawn, in words. */
+  const releaseRule = balance.verified
+    ? `${early}% of each ticket sale is yours to withdraw as soon as it's paid; the other ${100 - early}% unlocks when the event ends.`
+    : `Each event's money becomes yours to withdraw once the event ends. Once you're verified, ${early}% of each sale can be withdrawn straight away.`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -47,8 +52,7 @@ export default function EarningsView({
         </Link>
         <h1 className="text-2xl font-extrabold sm:text-3xl">Earnings & withdrawals</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          You keep the full price of every ticket (buyers pay the {SERVICE_FEE_PERCENT}% service fee on top). Each event&apos;s money
-          becomes yours to withdraw as soon as the event ends.
+          You keep the full price of every ticket (buyers pay the {SERVICE_FEE_PERCENT}% service fee on top). {releaseRule}
         </p>
       </div>
 
@@ -60,7 +64,7 @@ export default function EarningsView({
             <p className="mt-1 font-display text-5xl font-semibold tracking-tight sm:text-6xl">{money(balance.availableKobo)}</p>
           </div>
           <dl className="mt-8 space-y-3 border-t border-paper/15 pt-5 text-sm">
-            <Row label="Unlocks when your events end" value={money(balance.upcomingKobo)} />
+            <Row label="Unlocks when your events end" value={money(balance.lockedKobo)} />
             <Row label="Requested, on its way" value={money(balance.pendingKobo)} />
             <Row label="Paid to your bank" value={money(paidKobo)} />
             <div className="border-t border-paper/15 pt-3">
@@ -74,6 +78,7 @@ export default function EarningsView({
           <WithdrawForm
             availableKobo={balance.availableKobo}
             minimumKobo={MIN_WITHDRAWAL_KOBO}
+            releaseRule={releaseRule}
             blockedReason={blockedReason}
             fixHref={!account || (blockedReason && !holdUntil) ? "#bank-account" : undefined}
             account={account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null}
@@ -92,9 +97,11 @@ export default function EarningsView({
       {/* How it works */}
       <ol className="grid divide-y divide-line rounded-2xl border border-line bg-paper/60 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[
-          ["Your event ends", "Its ticket money moves into Available to withdraw."],
+          balance.verified
+            ? ["Tickets sell", `${early}% of each sale moves into Available to withdraw at once; the rest when the event ends.`]
+            : ["Your event ends", "Its ticket money moves into Available to withdraw."],
           ["You request a payout", "Choose an amount. It shows as Requested while Look4Event sends it to your bank."],
-          ["You get paid", `We send it within ${PAYOUT_PROMISE_HOURS} hours and it changes to Paid. We email you.`],
+          ["You get paid", `We send it within ${PAYOUT_PROMISE_HOURS} hours and it changes to Paid. We email you and tell you in your notifications.`],
         ].map(([title, text], i) => (
           <li key={title} className="flex gap-3 px-4 py-3 sm:py-4">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-50 text-sm font-bold text-brand-700">{i + 1}</span>
@@ -170,7 +177,9 @@ export default function EarningsView({
                         </>
                       ) : (
                         <>
-                          <ClockIcon className="h-3 w-3" /> Unlocks after {lagosDay(e.endsAt ?? e.startsAt)}
+                          <ClockIcon className="h-3 w-3" />{" "}
+                          {balance.verified ? `${early}% available now · rest after ` : "Unlocks after "}
+                          {lagosDay(e.endsAt ?? e.startsAt)}
                         </>
                       )}
                       <span>

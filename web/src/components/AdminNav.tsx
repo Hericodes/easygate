@@ -9,11 +9,13 @@ export default function AdminNav({
   pendingApplications,
   openHelp = 0,
   refundsToRetry = 0,
+  payoutRequests = 0,
 }: {
   pendingEvents: number;
   pendingApplications: number;
   openHelp?: number;
   refundsToRetry?: number;
+  payoutRequests?: number;
 }) {
   const pathname = usePathname();
   const tabs: [string, string, number][] = [
@@ -22,7 +24,7 @@ export default function AdminNav({
     ["/admin/applications", "Organizers", pendingApplications],
     ["/admin/users", "Users", 0],
     ["/admin/orders", "Orders", refundsToRetry],
-    ["/admin/payouts", "Payouts", 0],
+    ["/admin/payouts", "Payouts", payoutRequests],
     ["/admin/support", "Help requests", openHelp],
     ["/admin/activity", "Activity", 0],
   ];
