@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckIcon } from "./icons";
+import { PinField } from "./PinForm";
 
 type Bank = { name: string; code: string };
 type Account = { bankCode: string; bankName: string; accountNumber: string; accountName: string };
@@ -10,8 +11,11 @@ type Account = { bankCode: string; bankName: string; accountNumber: string; acco
 /** Choose the bank account withdrawals are sent to. The account name is looked up from the bank before saving. */
 export default function PayoutAccountForm({
   initial,
+  pinSet,
 }: {
   initial: Account | null;
+  /** Saving needs the withdrawal PIN, so it has to exist first. */
+  pinSet: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(!initial);
@@ -19,6 +23,7 @@ export default function PayoutAccountForm({
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? "");
   const [number, setNumber] = useState(initial?.accountNumber ?? "");
   const [name, setName] = useState("");
+  const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -60,9 +65,10 @@ export default function PayoutAccountForm({
     const res = await fetch("/api/organizer/payout-account", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ bankCode, accountNumber: number }),
+      body: JSON.stringify({ bankCode, accountNumber: number, pin }),
     });
     setLoading(false);
+    setPin("");
     if (!res.ok) return setError((await res.json()).error);
     setEditing(false);
     router.refresh();
@@ -84,6 +90,14 @@ export default function PayoutAccountForm({
           Change
         </button>
       </div>
+    );
+  }
+
+  if (!pinSet) {
+    return (
+      <p className="rounded-xl bg-sand/60 p-4 text-sm text-ink">
+        Create your withdrawal PIN first (above). You&apos;ll need it to {initial ? "change" : "add"} your bank account.
+      </p>
     );
   }
 
@@ -120,13 +134,18 @@ export default function PayoutAccountForm({
           <CheckIcon className="h-4 w-4" /> {name}
         </p>
       )}
+      {name && (
+        <div className="sm:max-w-[50%]">
+          <PinField id="bank-pin" label="Your withdrawal PIN" value={pin} onChange={setPin} />
+        </div>
+      )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <p className="text-xs text-muted">
         Withdrawals are sent here. It must be in your name or your organization&apos;s. For your security, we
         email you when it changes and may call you before paying a new account.
       </p>
       <div className="flex gap-2">
-        <button disabled={loading || !name} className="btn-primary">
+        <button disabled={loading || !name || pin.length !== 4} className="btn-primary">
           {loading ? "Saving…" : "Save account"}
         </button>
         {initial && (

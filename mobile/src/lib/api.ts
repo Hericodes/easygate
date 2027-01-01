@@ -46,7 +46,7 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorized = handler;
 }
 
-type Options = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown; timeoutMs?: number };
+type Options = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown; timeoutMs?: number };
 
 export async function request<T>(path: string, { method = "GET", body, timeoutMs = 20000 }: Options = {}): Promise<T> {
   const controller = new AbortController();
@@ -140,7 +140,11 @@ export const api = {
   // Notifications and organizer earnings
   notifications: () => request<{ notifications: AppNotification[] }>("/api/notifications"),
   earnings: () => request<Earnings>("/api/organizer/withdrawals"),
-  withdraw: (amountNaira: number) => request<{ payout: { id: string } }>("/api/organizer/withdrawals", { method: "POST", body: { amountNaira } }),
+  withdraw: (amountNaira: number, pin: string) =>
+    request<{ payout: { id: string } }>("/api/organizer/withdrawals", { method: "POST", body: { amountNaira, pin } }),
+  savePin: (pin: string, proof: { password?: string; currentPin?: string; code?: string }) =>
+    request<{ ok: true }>("/api/organizer/pin", { method: "PUT", body: { pin, ...proof } }),
+  sendPinResetCode: () => request<{ sentTo: string }>("/api/organizer/pin/reset-code", { method: "POST" }),
 
   // Door scanning
   scanEvents: () => request<{ events: ScanEvent[] }>("/api/scan/events"),

@@ -8,6 +8,7 @@ import { later } from "@/lib/later";
 import { sendPayoutAccountChanged } from "@/lib/notify";
 import { audit } from "@/lib/audit";
 import { enforce } from "@/lib/rate-limit";
+import { verifyPin } from "@/lib/withdrawal-pin";
 
 /** The organizer's payout bank account. */
 export async function GET() {
@@ -22,11 +23,13 @@ const schema = z.object({
   accountNumber: z.string().trim().regex(/^\d{10}$/, "Account numbers have 10 digits"),
   /** true = just look up the account name; false/absent = save. */
   lookupOnly: z.boolean().optional(),
+  /** The withdrawal PIN, needed to save. */
+  pin: z.string().max(10).optional(),
 });
 
 /**
  * Looks up or saves the payout account. Saving checks the account name with the bank (through the Avenz hub), so
- * admins pay the right person. Admins are warned before paying a new or changed account, and the organizer is emailed
+ * admins pay the right person, and needs the withdrawal PIN. Admins are warned before paying a new or changed account, and the organizer is emailed
  * about the change.
  */
 export async function PUT(req: Request) {
@@ -34,7 +37,8 @@ export async function PUT(req: Request) {
     const user = await getCurrentUser();
     if (!user || !isOrganizer(user)) return jsonError("Organizers only", 403);
     await enforce(`payout-account:${user.id}`, 20, 3600, "Too many tries. Wait an hour and try again.");
-    const { bankCode, accountNumber, lookupOnly } = schema.parse(await req.json());
+    const { bankCode, accountNumber, lookupOnly, pin } = schema.parse(await req.json());
+    if (!lookupOnly) await verifyPin(user.id, pin);
 
     const bank = (await listBanks()).find((b) => b.code === bankCode);
     if (!bank) return jsonError("Choose your bank from the list");

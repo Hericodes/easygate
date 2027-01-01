@@ -195,4 +195,6 @@ export type Earnings = {
   earlyPercent: number;
   promiseHours: number;
   account: { bankName: string; last4: string; accountName: string } | null;
+  /** The withdrawal PIN: whether there is one, and whether creating it asks for the account password. */
+  pin: { set: boolean; needsPassword: boolean };
 };

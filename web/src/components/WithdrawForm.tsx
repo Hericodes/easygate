@@ -5,6 +5,7 @@ import { useState } from "react";
 import { money } from "@/lib/format";
 import { PAYOUT_PROMISE_HOURS } from "@/lib/pricing";
 import { ArrowRightIcon, ChevronLeftIcon, CircleCheckIcon, ClockIcon, LandmarkIcon, LockIcon } from "./icons";
+import { PinField } from "./PinForm";
 
 type Account = { bankName: string; last4: string; accountName: string };
 
@@ -12,15 +13,14 @@ const lagos = (d: Date) =>
   d.toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * Withdraw available earnings: type an amount, review it, confirm. The withdrawal then shows as
+ * Withdraw available earnings: type an amount, review it, confirm with the PIN. The withdrawal then shows as
  * "Requested" until Look4Event sends it and marks it Paid.
  */
 export default function WithdrawForm({
   availableKobo,
   minimumKobo,
   account,
-  blockedReason,
-  fixHref,
+  blocked,
   releaseRule,
 }: {
   availableKobo: number;
@@ -28,16 +28,15 @@ export default function WithdrawForm({
   /** When ticket money becomes withdrawable, in words (it differs for verified organizers). */
   releaseRule?: string;
   account: Account | null;
-  /** Why withdrawing isn't possible right now (no account, security wait), if so. */
-  blockedReason?: string | null;
-  /** Where to go to fix what's blocking (the bank account form). */
-  fixHref?: string;
+  /** What to set up before withdrawing (PIN, bank account), if anything, and where. */
+  blocked?: { reason: string; href: string; label: string } | null;
 }) {
   const router = useRouter();
   const maxNaira = Math.floor(availableKobo / 100);
   const minNaira = minimumKobo / 100;
   const [digits, setDigits] = useState("");
   const [step, setStep] = useState<"enter" | "review" | "done">("enter");
+  const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState<{ amountKobo: number; by: Date } | null>(null);
@@ -47,18 +46,19 @@ export default function WithdrawForm({
     !digits ? null : naira < minNaira ? `The smallest withdrawal is ${money(minimumKobo)}.` : naira > maxNaira ? `You can withdraw up to ${money(maxNaira * 100)}.` : null;
   const valid = digits !== "" && !problem;
 
-  async function confirmWithdrawal() {
+  async function confirmWithdrawal(e: React.FormEvent) {
+    e.preventDefault();
     setLoading(true);
     setError("");
     const res = await fetch("/api/organizer/withdrawals", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amountNaira: naira }),
+      body: JSON.stringify({ amountNaira: naira, pin }),
     });
     const body = await res.json().catch(() => ({}));
     setLoading(false);
+    setPin("");
     if (!res.ok) {
-      setStep("enter");
       return setError(body.error ?? "Couldn't request the payout. Try again.");
     }
     setSent({ amountKobo: naira * 100, by: new Date(Date.now() + PAYOUT_PROMISE_HOURS * 3600e3) });
@@ -87,16 +87,16 @@ export default function WithdrawForm({
     );
   }
 
-  if (blockedReason || !account) {
+  if (blocked || !account) {
     return (
       <div className="space-y-3">
         <div className="flex items-start gap-3 rounded-xl bg-sand/60 p-4 text-sm text-ink">
           <LockIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-          <p>{blockedReason ?? "Add the bank account to pay into (below) to start withdrawing."}</p>
+          <p>{blocked?.reason ?? "Add the bank account to pay into (below) to start withdrawing."}</p>
         </div>
-        {fixHref && (
-          <a href={fixHref} className="btn-primary w-full py-3">
-            <LandmarkIcon className="h-4 w-4" /> {account ? "Save bank account" : "Add bank account"}
+        {blocked && (
+          <a href={blocked.href} className="btn-primary w-full py-3">
+            {blocked.label}
           </a>
         )}
       </div>
@@ -131,7 +131,7 @@ export default function WithdrawForm({
 
   if (step === "review") {
     return (
-      <div className="space-y-4">
+      <form onSubmit={confirmWithdrawal} className="space-y-4">
         <div className="text-center">
           <p className="text-sm text-muted">You&apos;re withdrawing</p>
           <p className="font-display text-4xl font-semibold tracking-tight text-ink">{money(naira * 100)}</p>
@@ -148,15 +148,22 @@ export default function WithdrawForm({
             <span>Arrives</span> <span className="font-semibold text-ink">Within {PAYOUT_PROMISE_HOURS} hours</span>
           </li>
         </ul>
+        <div>
+          <PinField id="wd-pin" label="Your withdrawal PIN" value={pin} onChange={setPin} autoFocus />
+          <a href="#withdrawal-pin" className="mt-1.5 inline-block py-1 text-xs font-semibold text-brand-600 hover:underline">
+            Forgot PIN?
+          </a>
+        </div>
+        {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <div className="flex gap-2">
-          <button type="button" onClick={() => setStep("enter")} disabled={loading} className="btn-ghost">
+          <button type="button" onClick={() => { setStep("enter"); setError(""); setPin(""); }} disabled={loading} className="btn-ghost">
             <ChevronLeftIcon className="h-4 w-4" /> Back
           </button>
-          <button type="button" onClick={confirmWithdrawal} disabled={loading} className="btn-primary flex-1">
+          <button disabled={loading || pin.length !== 4} className="btn-primary flex-1">
             {loading ? "Requesting…" : `Request payout`}
           </button>
         </div>
-      </div>
+      </form>
     );
   }
 

@@ -3,6 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { Alert, AppState, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Badge, Button, Card, ErrorState, Field, Loading, Muted, Notice, SectionTitle, Text, Title } from "../components/ui";
+import { PinField, WithdrawalPin } from "../components/WithdrawalPin";
 import { useApi } from "../hooks/useApi";
 import { api, ApiError, errorMessage } from "../lib/api";
 import { absoluteUrl } from "../lib/config";
@@ -35,7 +36,7 @@ export default function EarningsScreen() {
 
   if (loading) return <Loading />;
   if (!data) return <ErrorState message={error ?? "Please try again."} onRetry={reload} />;
-  const { balance, withdrawals, earlyPercent, promiseHours } = data;
+  const { balance, withdrawals, earlyPercent, promiseHours, pin } = data;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -74,6 +75,11 @@ export default function EarningsScreen() {
         <Card style={{ gap: space.md }}>
           <Title size={20}>Withdraw</Title>
           <Withdraw data={data} onChanged={reload} />
+        </Card>
+
+        <Card style={{ gap: space.md }}>
+          <Title size={20}>Withdrawal PIN</Title>
+          <WithdrawalPin isSet={pin.set} needsPassword={pin.needsPassword} onChanged={reload} />
         </Card>
 
         <View>
@@ -119,10 +125,12 @@ export default function EarningsScreen() {
 function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promise<void> }) {
   const { balance, account, minimumKobo, promiseHours } = data;
   const [digits, setDigits] = useState("");
+  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  if (!data.pin.set) return <Muted>Create your withdrawal PIN below first.</Muted>;
   if (!account) {
     return (
       <>
@@ -153,7 +161,7 @@ function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promis
     setError(null);
     setDone(null);
     try {
-      await api.withdraw(amount);
+      await api.withdraw(amount, pin);
       setDigits("");
       setDone(`We've got your request for ${money(amount * 100)}. We'll send it within ${promiseHours} hours and tell you when it's sent.`);
     } catch (err) {
@@ -163,6 +171,7 @@ function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promis
           : errorMessage(err),
       );
     } finally {
+      setPin("");
       await onChanged();
       setBusy(false);
     }
@@ -190,7 +199,8 @@ function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promis
       />
       <Button title="Withdraw it all" variant="ghost" onPress={() => setDigits(String(maxNaira))} disabled={busy} style={{ minHeight: 44 }} />
       <Muted style={{ fontSize: 13 }}>{`To ${to}. To change it, use the website.`}</Muted>
-      <Button title="Withdraw" onPress={confirm} loading={busy} disabled={!digits || Boolean(problem)} />
+      <PinField label="Your withdrawal PIN" value={pin} onChange={setPin} editable={!busy} />
+      <Button title="Withdraw" onPress={confirm} loading={busy} disabled={!digits || Boolean(problem) || pin.length !== 4} />
     </>
   );
 }

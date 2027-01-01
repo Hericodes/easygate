@@ -4,6 +4,7 @@ import type { Balance } from "@/lib/payouts";
 import { money } from "@/lib/format";
 import { EARLY_RELEASE_PERCENT, MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import PayoutAccountForm from "./PayoutAccountForm";
+import PinForm from "./PinForm";
 import WithdrawForm from "./WithdrawForm";
 import { AlertIcon, CheckIcon, ChevronLeftIcon, ClockIcon } from "./icons";
 
@@ -21,19 +22,22 @@ const CHIP: Record<string, { label: string; cls: string }> = {
   REVERSED: { label: "Returned by bank", cls: "bg-red-50 text-red-800 ring-red-200" },
 };
 
-/** The organizer's earnings page: balance, withdraw, withdrawals with their progress, earnings by event, bank account. */
+/** The organizer's earnings page: balance, withdraw, withdrawals with their progress, earnings by event, PIN, bank account. */
 export default function EarningsView({
   balance,
   payouts,
   byEvent,
   account,
-  blockedReason,
+  pin,
+  blocked,
 }: {
   balance: Balance;
   payouts: Payout[];
   byEvent: EventEarning[];
   account: PayoutAccount | null;
-  blockedReason: string | null;
+  pin: { set: boolean; needsPassword: boolean };
+  /** What to set up before withdrawing, if anything, and where on this page. */
+  blocked: { reason: string; href: string; label: string } | null;
 }) {
   const paidKobo = balance.paidOutKobo - balance.pendingKobo + balance.splitKobo;
   const early = EARLY_RELEASE_PERCENT;
@@ -77,8 +81,7 @@ export default function EarningsView({
             availableKobo={balance.availableKobo}
             minimumKobo={MIN_WITHDRAWAL_KOBO}
             releaseRule={releaseRule}
-            blockedReason={blockedReason}
-            fixHref={!account || blockedReason ? "#bank-account" : undefined}
+            blocked={blocked}
             account={account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null}
           />
         </section>
@@ -192,18 +195,26 @@ export default function EarningsView({
           )}
         </section>
 
-        {/* Bank account */}
-        <section id="bank-account" className="card scroll-mt-24 p-5 sm:p-6">
-          <h2 className="text-lg font-bold">Bank account</h2>
-          <p className="mb-4 mt-0.5 text-sm text-muted">Where your withdrawals are paid.</p>
-          <PayoutAccountForm
-            initial={
-              account
-                ? { bankCode: account.bankCode, bankName: account.bankName, accountNumber: account.accountNumber, accountName: account.accountName }
-                : null
-            }
-          />
-        </section>
+        {/* PIN and bank account */}
+        <div className="space-y-4">
+          <section id="withdrawal-pin" className="card scroll-mt-24 p-5 sm:p-6">
+            <h2 className="text-lg font-bold">Withdrawal PIN</h2>
+            <p className="mb-4 mt-0.5 text-sm text-muted">4 digits we ask for on every withdrawal and every bank account change.</p>
+            <PinForm isSet={pin.set} needsPassword={pin.needsPassword} />
+          </section>
+          <section id="bank-account" className="card scroll-mt-24 p-5 sm:p-6">
+            <h2 className="text-lg font-bold">Bank account</h2>
+            <p className="mb-4 mt-0.5 text-sm text-muted">Where your withdrawals are paid.</p>
+            <PayoutAccountForm
+              pinSet={pin.set}
+              initial={
+                account
+                  ? { bankCode: account.bankCode, bankName: account.bankName, accountNumber: account.accountNumber, accountName: account.accountName }
+                  : null
+              }
+            />
+          </section>
+        </div>
       </div>
     </div>
   );

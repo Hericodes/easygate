@@ -43,6 +43,7 @@ model User {
   followers        Follow[]               @relation("Followed")
   staffOf          EventStaff[]
   payoutAccount    PayoutAccount?
+  withdrawalPin    WithdrawalPin?
   eventActivations EventActivation[]
   payouts          Payout[]               @relation("PayoutOrganizer")
   payoutsRecorded  Payout[]               @relation("PayoutRecorder")
@@ -368,6 +369,22 @@ model PayoutAccount {
   updatedAt      DateTime @updatedAt
 
   userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// The organizer's 4-digit PIN, asked for on every withdrawal and bank account change (lib/withdrawal-pin.ts).
+model WithdrawalPin {
+  pinHash        String
+  email          String // where reset codes go: the account's email when the PIN was created or last used
+  failedTries    Int       @default(0) // wrong tries in a row
+  lockedUntil    DateTime?
+  resetCodeHash  String? // the emailed 6-digit code, until it's used
+  resetExpiresAt DateTime?
+  resetTries     Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  userId String @id
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
