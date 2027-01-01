@@ -1,8 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Button, Muted, Notice, Text, Title } from "../../components/ui";
 import { useDoorScanner } from "../../hooks/useDoorScanner";
 import { timeOnly } from "../../lib/format";
@@ -20,6 +21,7 @@ const RESULTS: Record<CheckinResultKind, { title: string; sub: string; color: st
 export default function ScannerScreen() {
   const { eventId = "", title } = useLocalSearchParams<{ eventId: string; title?: string }>();
   const focused = useIsFocused();
+  const headerHeight = useHeaderHeight();
   const [permission, requestPermission] = useCameraPermissions();
   const [manual, setManual] = useState("");
   const s = useDoorScanner(eventId);
@@ -35,7 +37,7 @@ export default function ScannerScreen() {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title: title || "Scan tickets" }} />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
         {/* Connection and offline readiness */}

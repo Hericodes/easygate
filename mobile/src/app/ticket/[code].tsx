@@ -1,8 +1,9 @@
 import { Image } from "expo-image";
 import { useKeepAwake } from "expo-keep-awake";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
 import { Badge, Button, Card, EmptyState, Field, Loading, Muted, Notice, Text, Title } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
@@ -15,6 +16,7 @@ export default function TicketScreen() {
   useKeepAwake();
   const { code = "" } = useLocalSearchParams<{ code: string }>();
   const router = useRouter();
+  const headerHeight = useHeaderHeight();
   const { data: ticket, loading } = useApi(async () => {
     // The tickets tab saves a copy, so this works with no signal.
     const saved = await cachedTicket(code);
@@ -53,77 +55,79 @@ export default function TicketScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg }} keyboardShouldPersistTaps="handled">
-      <Card style={{ alignItems: "center", gap: space.md, paddingVertical: space.xl }}>
-        <Title size={22} style={{ textAlign: "center" }}>
-          {ticket.event.title}
-        </Title>
-        <Muted style={{ textAlign: "center" }}>
-          {eventDate(ticket.event.startsAt)}
-          {"\n"}
-          {ticket.event.venue}
-        </Muted>
-        <View style={[styles.qrWrap, status !== "valid" && { opacity: 0.25 }]}>
-          <Image source={{ uri: ticket.qr }} style={styles.qr} contentFit="contain" accessibilityLabel="Ticket QR code" />
-        </View>
-        <Text style={styles.code} selectable>
-          {ticket.code}
-        </Text>
-        <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
-          <Badge label={s.label} tone={s.tone} />
-          <Muted>{ticket.ticketType.name}</Muted>
-        </View>
-        {status === "valid" ? (
-          <Muted style={{ textAlign: "center", fontSize: 13 }}>
-            Show this at the door. Turn your screen brightness up so it scans first time.
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg }} keyboardShouldPersistTaps="handled">
+        <Card style={{ alignItems: "center", gap: space.md, paddingVertical: space.xl }}>
+          <Title size={22} style={{ textAlign: "center" }}>
+            {ticket.event.title}
+          </Title>
+          <Muted style={{ textAlign: "center" }}>
+            {eventDate(ticket.event.startsAt)}
+            {"\n"}
+            {ticket.event.venue}
           </Muted>
-        ) : status === "used" && ticket.checkedInAt ? (
-          <Muted style={{ textAlign: "center", fontSize: 13 }}>Scanned in on {eventDate(ticket.checkedInAt)}.</Muted>
-        ) : status === "refunded" ? (
-          <Muted style={{ textAlign: "center", fontSize: 13 }}>This ticket was refunded or cancelled and can't be used.</Muted>
-        ) : null}
-      </Card>
-
-      {status === "valid" ? (
-        <Card style={{ gap: space.md }}>
-          <Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>Send to a friend</Text>
-          {step === "idle" ? (
-            <>
-              <Muted>Can't go? Send this ticket to a friend's Look4Event account. This QR code stops working once it's sent.</Muted>
-              <Button title="Send to a friend" variant="secondary" onPress={() => setStep("email")} />
-            </>
-          ) : step === "email" ? (
-            <>
-              {error ? <Notice tone="danger">{error}</Notice> : null}
-              <Field
-                label="Your friend's email"
-                value={email}
-                onChangeText={setEmail}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoComplete="email"
-                hint="They need a Look4Event account with this email."
-              />
-              <Button
-                title="Continue"
-                onPress={() => (email.includes("@") ? setStep("confirm") : setError("Enter your friend's email address."))}
-              />
-              <Button title="Cancel" variant="ghost" onPress={() => setStep("idle")} />
-            </>
-          ) : (
-            <>
-              <Notice tone="warning">
-                {`Send your ${ticket.ticketType.name} ticket to ${email.trim()}? It moves to their account straight away, and this QR code stops working. You can't undo this.`}
-              </Notice>
-              <Button title="Yes, send it" onPress={send} loading={sending} />
-              <Button title="Go back" variant="ghost" onPress={() => setStep("email")} disabled={sending} />
-            </>
-          )}
+          <View style={[styles.qrWrap, status !== "valid" && { opacity: 0.25 }]}>
+            <Image source={{ uri: ticket.qr }} style={styles.qr} contentFit="contain" accessibilityLabel="Ticket QR code" />
+          </View>
+          <Text style={styles.code} selectable>
+            {ticket.code}
+          </Text>
+          <View style={{ flexDirection: "row", gap: space.sm, alignItems: "center" }}>
+            <Badge label={s.label} tone={s.tone} />
+            <Muted>{ticket.ticketType.name}</Muted>
+          </View>
+          {status === "valid" ? (
+            <Muted style={{ textAlign: "center", fontSize: 13 }}>
+              Show this at the door. Turn your screen brightness up so it scans first time.
+            </Muted>
+          ) : status === "used" && ticket.checkedInAt ? (
+            <Muted style={{ textAlign: "center", fontSize: 13 }}>Scanned in on {eventDate(ticket.checkedInAt)}.</Muted>
+          ) : status === "refunded" ? (
+            <Muted style={{ textAlign: "center", fontSize: 13 }}>This ticket was refunded or cancelled and can't be used.</Muted>
+          ) : null}
         </Card>
-      ) : null}
 
-      <Muted style={{ textAlign: "center", fontSize: 12 }}>Got this ticket on {shortDate(ticket.createdAt)}</Muted>
-    </ScrollView>
+        {status === "valid" ? (
+          <Card style={{ gap: space.md }}>
+            <Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>Send to a friend</Text>
+            {step === "idle" ? (
+              <>
+                <Muted>Can't go? Send this ticket to a friend's Look4Event account. This QR code stops working once it's sent.</Muted>
+                <Button title="Send to a friend" variant="secondary" onPress={() => setStep("email")} />
+              </>
+            ) : step === "email" ? (
+              <>
+                {error ? <Notice tone="danger">{error}</Notice> : null}
+                <Field
+                  label="Your friend's email"
+                  value={email}
+                  onChangeText={setEmail}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  hint="They need a Look4Event account with this email."
+                />
+                <Button
+                  title="Continue"
+                  onPress={() => (email.includes("@") ? setStep("confirm") : setError("Enter your friend's email address."))}
+                />
+                <Button title="Cancel" variant="ghost" onPress={() => setStep("idle")} />
+              </>
+            ) : (
+              <>
+                <Notice tone="warning">
+                  {`Send your ${ticket.ticketType.name} ticket to ${email.trim()}? It moves to their account straight away, and this QR code stops working. You can't undo this.`}
+                </Notice>
+                <Button title="Yes, send it" onPress={send} loading={sending} />
+                <Button title="Go back" variant="ghost" onPress={() => setStep("email")} disabled={sending} />
+              </>
+            )}
+          </Card>
+        ) : null}
+
+        <Muted style={{ textAlign: "center", fontSize: 12 }}>Got this ticket on {shortDate(ticket.createdAt)}</Muted>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

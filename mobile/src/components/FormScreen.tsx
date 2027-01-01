@@ -1,13 +1,15 @@
+import { useHeaderHeight } from "expo-router/react-navigation";
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, space } from "../theme";
 
 /** A scrolling page for forms that moves out of the way of the keyboard. */
 export function FormScreen({ children, safeTop = false }: { children: ReactNode; safeTop?: boolean }) {
+  const headerHeight = useHeaderHeight();
   return (
     <SafeAreaView style={styles.fill} edges={safeTop ? ["top", "bottom"] : ["bottom"]}>
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior="padding" keyboardVerticalOffset={headerHeight}>
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"

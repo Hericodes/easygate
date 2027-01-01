@@ -47,6 +47,19 @@ npx expo-doctor                       # dependency and config check
 npx expo export --platform android    # bundles the app, to catch build errors
 ```
 
+## Build it for a phone
+
+The app ID is `com.look4event.app` (permanent once it's in a store). `eas.json` points builds at https://look4event.com.
+With an [Expo](https://expo.dev) account, from this folder:
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init                                        # first time only: links the project (commit app.json)
+npx eas-cli@latest build --platform android --profile preview  # an APK to install from a link
+```
+
+`--profile production` makes the file for Google Play instead.
+
 ## What's in it
 
 - **Accounts:** log in, sign up, forgot password. The reset link is emailed and opens the website, where the new
@@ -93,6 +106,5 @@ src/
 - **Google sign-in.** The API's Google flow is cookie-based for the website; the app would need its own OAuth
   client and an endpoint that accepts a Google ID token and returns `{ token, user }`.
 - **Push notifications** (e.g. event reminders, "your ticket was sent to you").
-- **Store builds.** Use EAS (`npx eas-cli@latest build`) when ready. That needs an Expo account, an Android package
-  name / iOS bundle ID in `app.json`, and a 1024×1024 app icon (the current icon is the website's 512×512 one).
+- **Store release.** Needs Google Play and Apple developer accounts, and "Delete my account" in the app (both stores ask for it).
 - Organizer tools (creating events, sales dashboard, payouts), profile photo upload, and the organizer application stay on the website.

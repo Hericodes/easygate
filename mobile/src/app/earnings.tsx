@@ -1,7 +1,8 @@
 import { useFocusEffect } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
-import { Alert, AppState, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, AppState, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Badge, Button, Card, ErrorState, Field, Loading, Muted, Notice, SectionTitle, Text, Title } from "../components/ui";
 import { PinField, WithdrawalPin } from "../components/WithdrawalPin";
 import { useApi } from "../hooks/useApi";
@@ -23,6 +24,7 @@ const openWebsite = () => void WebBrowser.openBrowserAsync(absoluteUrl("/organiz
 /** An organizer's balance, withdrawing it, and where each withdrawal is. */
 export default function EarningsScreen() {
   const { data, error, loading, refreshing, refresh, reload } = useApi(api.earnings);
+  const headerHeight = useHeaderHeight();
 
   // Up to date on opening, and on coming back from the website or a notification.
   useFocusEffect(
@@ -39,7 +41,7 @@ export default function EarningsScreen() {
   const { balance, withdrawals, earlyPercent, promiseHours, pin } = data;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl }}
         keyboardShouldPersistTaps="handled"

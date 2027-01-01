@@ -1,8 +1,9 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { QuantityPicker } from "../../components/QuantityPicker";
 import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title, styles as uiStyles } from "../../components/ui";
@@ -17,6 +18,7 @@ import { categoryMeta, colors, fonts, radius, space } from "../../theme";
 export default function EventScreen() {
   const { slug = "" } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
+  const headerHeight = useHeaderHeight();
   const { data, error, loading, refreshing, refresh, reload } = useApi(() => api.event(slug), [slug]);
   const event = data?.event;
 
@@ -156,7 +158,7 @@ export default function EventScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["bottom"]}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={headerHeight}>
         <Stack.Screen
           options={{
             title: "",
