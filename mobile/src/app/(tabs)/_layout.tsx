@@ -2,7 +2,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
 import { AppState, type ColorValue } from "react-native";
+import { Bell } from "../../components/Bell";
 import { api } from "../../lib/api";
+import { checkUnread } from "../../lib/notifications";
 import { colors, fonts } from "../../theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
@@ -26,8 +28,11 @@ export default function TabsLayout() {
           // Offline or failed: keep whatever we knew.
         });
     void check();
+    void checkUnread();
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") void check();
+      if (state !== "active") return;
+      void check();
+      void checkUnread();
     });
     return () => sub.remove();
   }, []);
@@ -39,6 +44,7 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 20, color: colors.ink },
         headerTitleAlign: "left",
+        headerRight: () => <Bell />,
         sceneStyle: { backgroundColor: colors.page },
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,

@@ -154,3 +154,46 @@ export type GuestEvent = {
   ended: boolean;
   guestUrl: string;
 };
+
+/** GET /api/notifications. `href` is a path on the website. */
+export type AppNotification = {
+  id: string;
+  kind: "reminder" | "payment" | "organizer" | "admin" | "sales";
+  title: string;
+  body: string;
+  href: string;
+  at: string;
+};
+
+export type Withdrawal = {
+  id: string;
+  amountKobo: number;
+  /** MANUAL: recorded by an admin without a request. */
+  kind: "WITHDRAWAL" | "MANUAL";
+  status: "PENDING" | "SUCCESS" | "FAILED" | "REVERSED";
+  note: string | null;
+  reference: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+};
+
+/** GET /api/organizer/withdrawals (organizers only). */
+export type Earnings = {
+  balance: {
+    verified: boolean;
+    earnedKobo: number;
+    splitKobo: number;
+    lockedKobo: number;
+    paidOutKobo: number;
+    pendingKobo: number;
+    balanceKobo: number;
+    availableKobo: number;
+  };
+  withdrawals: Withdrawal[];
+  minimumKobo: number;
+  earlyPercent: number;
+  promiseHours: number;
+  account: { bankName: string; last4: string; accountName: string } | null;
+  holdUntil: string | null;
+};

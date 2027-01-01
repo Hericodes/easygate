@@ -4,7 +4,16 @@ import { createOrder, fulfillOrder } from "@/lib/tickets";
 import { balanceFor } from "@/lib/payouts";
 import { accountHoldUntil, MIN_WITHDRAWAL_KOBO, requestWithdrawal, settleWithdrawal } from "@/lib/withdrawals";
 import { getNotifications } from "@/lib/notifications";
+import type { SessionUser } from "@/lib/auth";
 import { makeEvent, makeUser, resetDb } from "./helpers";
+
+let signedIn: SessionUser | null = null;
+vi.mock("@/lib/auth", async (original) => ({
+  ...(await original<typeof import("@/lib/auth")>()),
+  getCurrentUser: vi.fn(async () => signedIn),
+}));
+const { GET: earningsApi } = await import("@/app/api/organizer/withdrawals/route");
+const { GET: notificationsApi } = await import("@/app/api/notifications/route");
 
 beforeEach(resetDb);
 
@@ -202,5 +211,39 @@ describe("who is told", () => {
     expect(notes.find((n) => n.id === `payout-${paid.id}-SUCCESS`)?.title).toBe("₦2,500 has been sent to your bank");
     expect(notes.find((n) => n.id === `payout-${declined.id}-FAILED`)?.body).toContain("Reason: Wrong account");
     expect((await getNotifications(a)).some((n) => n.id === "admin-payouts")).toBe(false);
+  });
+});
+
+describe("what the phone app reads", () => {
+  it("gives organizers their earnings without the full account number", async () => {
+    signedIn = null;
+    expect((await earningsApi()).status).toBe(403);
+    signedIn = await makeUser();
+    expect((await earningsApi()).status).toBe(403);
+
+    const { organizer } = await organizerWithSales({ ended: false });
+    signedIn = organizer;
+    const body = await (await earningsApi()).json();
+    expect(body).toMatchObject({
+      balance: { availableKobo: 420_000, lockedKobo: 180_000, verified: true },
+      earlyPercent: 70,
+      minimumKobo: MIN_WITHDRAWAL_KOBO,
+      account: { bankName: "GTBank", last4: "6789", accountName: "Test Organizer" },
+      holdUntil: null,
+    });
+    expect(JSON.stringify(body)).not.toContain("0123456789");
+  });
+
+  it("lists your own notifications, and only when logged in", async () => {
+    signedIn = null;
+    expect((await notificationsApi()).status).toBe(401);
+    const { organizer } = await organizerWithSales();
+    const payout = await requestWithdrawal(organizer, 250_000);
+    await settleWithdrawal(payout.id, "SUCCESS", { adminId: (await admin()).id, reference: "FT1" });
+    const ids = async () => ((await (await notificationsApi()).json()).notifications as { id: string }[]).map((n) => n.id);
+    signedIn = organizer;
+    expect(await ids()).toContain(`payout-${payout.id}-SUCCESS`);
+    signedIn = await makeUser();
+    expect(await ids()).not.toContain(`payout-${payout.id}-SUCCESS`);
   });
 });

@@ -1,6 +1,8 @@
 import { API_URL } from "./config";
 import type {
   AccountResponse,
+  AppNotification,
+  Earnings,
   AccountUpdate,
   AuthUser,
   CheckinResult,
@@ -134,6 +136,11 @@ export const api = {
   tickets: () => request<{ tickets: Ticket[]; guestEvents?: GuestEvent[] }>("/api/tickets"),
   transferTicket: (code: string, email: string) =>
     request<{ to: string }>(`/api/tickets/${encodeURIComponent(code)}/transfer`, { method: "POST", body: { email } }),
+
+  // Notifications and organizer earnings
+  notifications: () => request<{ notifications: AppNotification[] }>("/api/notifications"),
+  earnings: () => request<Earnings>("/api/organizer/withdrawals"),
+  withdraw: (amountNaira: number) => request<{ payout: { id: string } }>("/api/organizer/withdrawals", { method: "POST", body: { amountNaira } }),
 
   // Door scanning
   scanEvents: () => request<{ events: ScanEvent[] }>("/api/scan/events"),

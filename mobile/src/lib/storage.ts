@@ -32,6 +32,7 @@ export async function saveJson(key: string, value: unknown) {
 export const cacheKeys = {
   tickets: "l4e_cache_tickets",
   phone: "l4e_cache_phone",
+  notificationsSeen: "l4e_notifications_seen",
 };
 
 /** Wipes the signed-in person's cached data (tickets, offline guest lists, queued scans). */

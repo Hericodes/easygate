@@ -5,22 +5,32 @@ import { getCurrentUser, isOrganizer } from "@/lib/auth";
 import { handleError, jsonError } from "@/lib/api";
 import { enforce } from "@/lib/rate-limit";
 import { balanceFor } from "@/lib/payouts";
-import { MIN_WITHDRAWAL_KOBO, requestWithdrawal } from "@/lib/withdrawals";
+import { EARLY_RELEASE_PERCENT } from "@/lib/pricing";
+import { accountHoldUntil, MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, requestWithdrawal } from "@/lib/withdrawals";
 
-/** The organizer's balance and withdrawal history. */
+/** The organizer's balance, withdrawal history and payout account (last 4 digits only), and the rules the app shows. */
 export async function GET() {
   const user = await getCurrentUser();
   if (!user || !isOrganizer(user)) return jsonError("Organizers only", 403);
-  const [balance, withdrawals] = await Promise.all([
+  const [balance, withdrawals, account] = await Promise.all([
     balanceFor(user.id),
     prisma.payout.findMany({ where: { organizerId: user.id }, orderBy: { createdAt: "desc" }, take: 50 }),
+    prisma.payoutAccount.findUnique({ where: { userId: user.id } }),
   ]);
-  return NextResponse.json({ balance, withdrawals, minimumKobo: MIN_WITHDRAWAL_KOBO });
+  return NextResponse.json({
+    balance,
+    withdrawals,
+    minimumKobo: MIN_WITHDRAWAL_KOBO,
+    earlyPercent: EARLY_RELEASE_PERCENT,
+    promiseHours: PAYOUT_PROMISE_HOURS,
+    account: account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null,
+    holdUntil: account ? accountHoldUntil(account) : null,
+  });
 }
 
 const schema = z.object({ amountNaira: z.coerce.number().positive("Enter an amount").max(100_000_000) });
 
-/** Request a payout of earnings from ended events to the saved bank account (an admin sends it by bank transfer). */
+/** Request a payout of available earnings (see lib/payouts.ts) to the saved bank account (an admin sends it by bank transfer). */
 export async function POST(req: Request) {
   try {
     const user = await getCurrentUser();

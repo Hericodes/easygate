@@ -74,6 +74,8 @@ function RootStack({ introChecking }: { introChecking: boolean }) {
         <Stack.Screen name="event/[slug]" options={{ title: "" }} />
         <Stack.Screen name="payment/[reference]" options={{ title: "Payment", gestureEnabled: false }} />
         <Stack.Screen name="ticket/[code]" options={{ title: "Your ticket" }} />
+        <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+        <Stack.Screen name="earnings" options={{ title: "Earnings" }} />
         <Stack.Screen name="orders" options={{ title: "Order history" }} />
         <Stack.Screen name="edit-profile" options={{ title: "Edit profile" }} />
         <Stack.Screen name="change-password" options={{ title: "Change password" }} />

@@ -125,6 +125,7 @@ export default function ProfileScreen() {
         <Card style={{ padding: 0 }}>
           <Row href="/edit-profile" icon="person-outline" label="Edit profile" />
           <Row href="/change-password" icon="lock-closed-outline" label="Change password" />
+          {user.role !== "STUDENT" ? <Row href="/earnings" icon="cash-outline" label="Earnings & withdrawals" /> : null}
           <Row href="/orders" icon="receipt-outline" label="Order history" last />
         </Card>
       ) : null}
@@ -132,7 +133,7 @@ export default function ProfileScreen() {
       <Button title="Log out" variant="danger" onPress={logOut} />
 
       <Muted style={{ textAlign: "center", fontSize: 12 }}>
-        Profile photos and organizer tools are on the website: {API_URL.replace(/^https?:\/\//, "")}
+        Profile photos and other organizer tools are on the website: {API_URL.replace(/^https?:\/\//, "")}
       </Muted>
     </ScrollView>
   );
