@@ -97,6 +97,9 @@ export const api = {
     request<{ token: string; user: AuthUser }>("/api/auth/login", { method: "POST", body: { email, password } }),
   signup: (name: string, email: string, password: string) =>
     request<{ token: string; user: AuthUser }>("/api/auth/signup", { method: "POST", body: { name, email, password } }),
+  /** Swaps the one-time code from "Continue with Google" for a login token. */
+  googleLogin: (code: string, verifier: string) =>
+    request<{ token: string }>("/api/auth/google/app", { method: "POST", body: { code, verifier } }),
   me: () => request<{ user: User | null }>("/api/auth/me"),
   forgotPassword: (email: string) => request<{ ok: true }>("/api/auth/forgot-password", { method: "POST", body: { email } }),
   resendVerification: () =>

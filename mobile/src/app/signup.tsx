@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { FormScreen } from "../components/FormScreen";
+import { GoogleButton, OrDivider } from "../components/GoogleButton";
 import { Button, Field, Muted, Notice, Title } from "../components/ui";
 import { useAuth } from "../context/auth";
 import { errorMessage } from "../lib/api";
@@ -36,6 +37,9 @@ export default function SignupScreen() {
       </View>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      <GoogleButton disabled={busy} onError={setError} />
+      <OrDivider />
 
       <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
       <Field

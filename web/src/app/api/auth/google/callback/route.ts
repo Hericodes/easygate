@@ -2,27 +2,27 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { startSession } from "@/lib/auth";
-import { OAUTH_COOKIE, exchangeCode, googleEnabled } from "@/lib/google";
+import { issueAppLogin } from "@/lib/auth-tokens";
+import { OAUTH_COOKIE, appReturnUrl, exchangeCode, googleEnabled } from "@/lib/google";
 import { DEFAULT_CAMPUS } from "@/lib/campus";
 
 /** Google redirects here with ?code&state after the user picks an account. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const fail = (error: string) =>
-    NextResponse.redirect(new URL(`/login?error=${error}`, url.origin));
-
-  if (!googleEnabled()) return fail("google-not-configured");
-  if (url.searchParams.get("error")) return fail("google-cancelled"); // user pressed Cancel
-
   const jar = await cookies();
   const raw = jar.get(OAUTH_COOKIE)?.value;
   jar.delete({ name: OAUTH_COOKIE, path: "/api/auth/google" });
-  let saved: { state: string; verifier: string; next: string };
+  // `app`: started from the phone app, so the answer goes back there and this browser isn't signed in.
+  let saved: { state: string; verifier: string; next: string; app?: string } | null = null;
   try {
     saved = JSON.parse(raw ?? "");
-  } catch {
-    return fail("google-expired");
-  }
+  } catch {}
+  const fail = (error: string) =>
+    NextResponse.redirect(saved?.app ? appReturnUrl({ error }) : new URL(`/login?error=${error}`, url.origin));
+
+  if (!googleEnabled()) return fail("google-not-configured");
+  if (url.searchParams.get("error")) return fail("google-cancelled"); // user pressed Cancel
+  if (!saved) return fail("google-expired");
   const code = url.searchParams.get("code");
   if (!code || url.searchParams.get("state") !== saved.state) return fail("google-expired");
 
@@ -59,6 +59,7 @@ export async function GET(req: Request) {
           });
     }
 
+    if (saved.app) return NextResponse.redirect(appReturnUrl({ code: await issueAppLogin(user, saved.app) }));
     await startSession(user);
     return NextResponse.redirect(new URL(saved.next || "/", url.origin));
   } catch (err) {

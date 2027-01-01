@@ -58,7 +58,7 @@ model User {
 // Only a hash of the token is stored, so a database leak can't be used to take over accounts.
 model AuthToken {
   id        String    @id @default(cuid())
-  kind      String // VERIFY_EMAIL | RESET_PASSWORD
+  kind      String // VERIFY_EMAIL | RESET_PASSWORD | APP_LOGIN
   tokenHash String    @unique
   email     String // the address the link was sent to (an email change makes old links useless)
   expiresAt DateTime

@@ -10,6 +10,12 @@ export const googleEnabled = () =>
 export const redirectUri = (origin: string) =>
   `${process.env.APP_URL ?? origin}/api/auth/google/callback`;
 
+/** Where the phone app picks up again after Google (its own link, which only opens the app). */
+export const appReturnUrl = (params: Record<string, string>) => `look4event://google-login?${new URLSearchParams(params)}`;
+
+/** A PKCE challenge: a base64url SHA-256. */
+export const isChallenge = (v: string | null): v is string => Boolean(v && /^[A-Za-z0-9_-]{43}$/.test(v));
+
 const b64url = (buf: Buffer) => buf.toString("base64url");
 
 /** Random state (CSRF protection) and PKCE verifier/challenge for one sign-in attempt. */

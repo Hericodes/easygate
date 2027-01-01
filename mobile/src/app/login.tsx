@@ -3,6 +3,7 @@ import { Link } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { FormScreen } from "../components/FormScreen";
+import { GoogleButton, OrDivider } from "../components/GoogleButton";
 import { Button, Field, Muted, Notice, Text, Title } from "../components/ui";
 import { useAuth } from "../context/auth";
 import { errorMessage } from "../lib/api";
@@ -40,6 +41,9 @@ export default function LoginScreen() {
       </View>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      <GoogleButton disabled={busy} onError={setError} />
+      <OrDivider />
 
       <Field
         label="Email"

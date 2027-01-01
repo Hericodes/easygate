@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, setApiToken, setUnauthorizedHandler } from "../lib/api";
+import { googleSignIn } from "../lib/google";
 import { clearUserCache, tokenStore } from "../lib/storage";
 import type { User } from "../lib/types";
 
@@ -10,6 +11,8 @@ type AuthState = {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
+  /** "Continue with Google" (signs up too). False if they closed the browser or cancelled. */
+  signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   /** Re-reads the account from /api/auth/me (e.g. after confirming an email). */
   refreshUser: () => Promise<void>;
@@ -89,6 +92,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [startSession],
   );
 
+  const signInWithGoogle = useCallback(async () => {
+    const token = await googleSignIn();
+    if (!token) return false;
+    await startSession(token);
+    return true;
+  }, [startSession]);
+
   const refreshUser = useCallback(async () => {
     const { user: me } = await api.me();
     if (me) setUser(me);
@@ -101,8 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ user, loading, signIn, signUp, signOut, refreshUser, replaceToken, setUser }),
-    [user, loading, signIn, signUp, signOut, refreshUser, replaceToken],
+    () => ({ user, loading, signIn, signUp, signInWithGoogle, signOut, refreshUser, replaceToken, setUser }),
+    [user, loading, signIn, signUp, signInWithGoogle, signOut, refreshUser, replaceToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

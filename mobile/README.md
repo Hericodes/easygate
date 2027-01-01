@@ -62,7 +62,8 @@ npx eas-cli@latest build --platform android --profile preview  # an APK to insta
 
 ## What's in it
 
-- **Accounts:** log in, sign up, forgot password. The reset link is emailed and opens the website, where the new
+- **Accounts:** log in, sign up, forgot password. "Continue with Google" opens the website's Google sign-in in a secure browser
+  window and comes back with a one-time code (needs a real build: Expo Go doesn't open `look4event://` links). The reset link is emailed and opens the website, where the new
   password is set. The login token is kept in the phone's secure storage; if the API rejects it (401), the app signs out.
 - **Explore:** upcoming events with search, type filters, endless scrolling and pull to refresh.
 - **Event page:** flyer, details, organizer (follow/unfollow), save with the heart, ticket types with what's left,
@@ -103,8 +104,6 @@ src/
 
 ## Not built yet
 
-- **Google sign-in.** The API's Google flow is cookie-based for the website; the app would need its own OAuth
-  client and an endpoint that accepts a Google ID token and returns `{ token, user }`.
 - **Push notifications** (e.g. event reminders, "your ticket was sent to you").
 - **Store release.** Needs Google Play and Apple developer accounts, and "Delete my account" in the app (both stores ask for it).
 - Organizer tools (creating events, sales dashboard, payouts), profile photo upload, and the organizer application stay on the website.
