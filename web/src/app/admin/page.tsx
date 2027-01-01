@@ -5,6 +5,7 @@ import { eventDate, money, timeAgo } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
 import EventCover from "@/components/EventCover";
 import StatTile from "@/components/StatTile";
+import TestEmailCard from "@/components/TestEmailCard";
 import {
   BanknoteIcon,
   CalendarIcon,
@@ -18,7 +19,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverview() {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const weekAgo = new Date(Date.now() - 7 * 864e5);
 
   const [users, newUsers, organizers, liveEvents, tickets, checkedIn, revenue, pendingEvents, pendingApps, recentOrders] =
@@ -147,6 +148,8 @@ export default async function AdminOverview() {
           </ul>
         )}
       </section>
+
+      <TestEmailCard email={admin.email} />
     </div>
   );
 }

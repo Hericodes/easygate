@@ -7,17 +7,18 @@ import { SITE, siteUrl } from "./site";
  */
 export const emailEnabled = () => Boolean(process.env.RESEND_API_KEY);
 
-const FROM = () => process.env.EMAIL_FROM?.trim() || `${SITE.name} <onboarding@resend.dev>`;
+/** The address emails are sent from. */
+export const emailFrom = () => process.env.EMAIL_FROM?.trim() || `${SITE.name} <onboarding@resend.dev>`;
 
 export type Email = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
 /** What happened to one email. `error` is short and safe to show the organizer (never the API key). */
-export type SendResult = { ok: true } | { ok: false; error: string };
+export type SendResult = { ok: true } | { ok: false; error: string; /** Resend's answer; missing if it couldn't be reached. */ status?: number };
 
 const RESEND = "https://api.resend.com";
 const headers = () => ({ Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" });
 const body = (email: Email) => ({
-  from: FROM(),
+  from: emailFrom(),
   to: [email.to],
   subject: email.subject,
   html: email.html,
@@ -32,7 +33,7 @@ async function failure(res: Response): Promise<SendResult> {
     message = (JSON.parse(raw) as { message?: string }).message ?? raw;
   } catch {}
   console.error("Email failed", res.status, raw);
-  return { ok: false, error: `Email service said ${res.status}${message ? `: ${message}` : ""}`.slice(0, 200) };
+  return { ok: false, status: res.status, error: `Email service said ${res.status}${message ? `: ${message}` : ""}`.slice(0, 200) };
 }
 
 async function sendOne(email: Email): Promise<SendResult> {
@@ -53,6 +54,9 @@ export async function sendEmail(email: Email): Promise<boolean> {
   }
   return (await sendOne(email)).ok;
 }
+
+/** Like sendEmail, but says why it failed (for the admin's email check). Needs RESEND_API_KEY. */
+export const sendEmailWithReason = (email: Email): Promise<SendResult> => sendOne(email);
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
