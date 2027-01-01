@@ -195,5 +195,4 @@ export type Earnings = {
   earlyPercent: number;
   promiseHours: number;
   account: { bankName: string; last4: string; accountName: string } | null;
-  holdUntil: string | null;
 };

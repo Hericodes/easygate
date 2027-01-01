@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { createOrder, fulfillOrder } from "@/lib/tickets";
 import { balanceFor } from "@/lib/payouts";
-import { accountHoldUntil, MIN_WITHDRAWAL_KOBO, requestWithdrawal, settleWithdrawal } from "@/lib/withdrawals";
+import { accountIsNew, MIN_WITHDRAWAL_KOBO, requestWithdrawal, settleWithdrawal } from "@/lib/withdrawals";
 import { getNotifications } from "@/lib/notifications";
 import type { SessionUser } from "@/lib/auth";
 import { makeEvent, makeUser, resetDb } from "./helpers";
@@ -18,7 +18,7 @@ const { GET: notificationsApi } = await import("@/app/api/notifications/route");
 beforeEach(resetDb);
 
 /**
- * An organizer with `tickets` N2,000 tickets sold, a bank account past its 24-hour hold, the event ended or not,
+ * An organizer with `tickets` N2,000 tickets sold, a bank account saved a while ago, the event ended or not,
  * and verified by an admin or not.
  */
 async function organizerWithSales({ tickets = 3, ended = true, accountAgeHours = 48, verified = true } = {}) {
@@ -112,11 +112,12 @@ describe("payout requests", () => {
     await expect(requestWithdrawal(organizer, MIN_WITHDRAWAL_KOBO)).rejects.toThrow("Nothing to withdraw");
   });
 
-  it("needs a bank account that's been there 24 hours", async () => {
-    const { organizer } = await organizerWithSales({ accountAgeHours: 2 });
+  it("needs a bank account, and can use a new one straight away (admins are warned)", async () => {
+    const { organizer } = await organizerWithSales({ accountAgeHours: 0 });
     const account = await prisma.payoutAccount.findUniqueOrThrow({ where: { userId: organizer.id } });
-    expect(accountHoldUntil(account)).not.toBeNull();
-    await expect(requestWithdrawal(organizer, 100_000)).rejects.toThrow("For your security");
+    expect(accountIsNew(account)).toBe(true);
+    expect(accountIsNew(account, Date.now() + 25 * 3600e3)).toBe(false);
+    await expect(requestWithdrawal(organizer, 100_000)).resolves.toMatchObject({ status: "PENDING" });
 
     const noAccount = await makeUser({ role: "ORGANIZER" });
     await expect(requestWithdrawal(noAccount, 100_000)).rejects.toThrow("bank account");
@@ -229,7 +230,6 @@ describe("what the phone app reads", () => {
       earlyPercent: 70,
       minimumKobo: MIN_WITHDRAWAL_KOBO,
       account: { bankName: "GTBank", last4: "6789", accountName: "Test Organizer" },
-      holdUntil: null,
     });
     expect(JSON.stringify(body)).not.toContain("0123456789");
   });

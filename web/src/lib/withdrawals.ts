@@ -22,19 +22,17 @@ export { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS };
  *      with the bank transfer reference, or declines it with a reason (the money goes back to the balance);
  *   3. a paid payout the bank returned can be marked Reversed (the money goes back to the balance).
  *
- * Safety: a new or changed bank account can't receive a payout for 24 hours, an organizer must be verified by an admin
+ * Safety: admins are warned to check with the organizer when the bank account is new or changed, an organizer must be verified by an admin
  * before a request can be marked paid (see lib/organizer-verification.ts), and the organizer is emailed at each step
  * and sees it in their notifications.
  * Statuses (Payout.kind WITHDRAWAL): PENDING (requested) → SUCCESS (paid) → REVERSED, or PENDING → FAILED (declined).
  */
 
-export const ACCOUNT_HOLD_HOURS = 24;
+/** For this long after a bank account is added or changed, admins are told to check with the organizer before paying. */
+export const NEW_ACCOUNT_HOURS = 24;
 
-/** When a recently changed payout account may first receive a payout, or null if it already can. */
-export function accountHoldUntil(account: { updatedAt: Date }, now = Date.now()) {
-  const until = account.updatedAt.getTime() + ACCOUNT_HOLD_HOURS * 3600e3;
-  return until > now ? new Date(until) : null;
-}
+/** True if the payout account was added or changed recently (someone who broke into an account would change it). */
+export const accountIsNew = (account: { updatedAt: Date }, now = Date.now()) => account.updatedAt.getTime() + NEW_ACCOUNT_HOURS * 3600e3 > now;
 
 export async function requestWithdrawal(user: { id: string; name: string }, amountKobo: number) {
   if (!Number.isInteger(amountKobo) || amountKobo < MIN_WITHDRAWAL_KOBO) {
@@ -42,12 +40,6 @@ export async function requestWithdrawal(user: { id: string; name: string }, amou
   }
   const account = await prisma.payoutAccount.findUnique({ where: { userId: user.id } });
   if (!account) throw new UserError("Add the bank account to pay into first");
-  const hold = accountHoldUntil(account);
-  if (hold) {
-    throw new UserError(
-      `For your security, a new bank account can receive payouts ${ACCOUNT_HOLD_HOURS} hours after it's added. Try again after ${hold.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}.`,
-    );
-  }
 
   // One request at a time per organizer, so two taps can't both spend the same balance.
   const payout = await prisma.$transaction(async (tx) => {

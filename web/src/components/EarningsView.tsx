@@ -27,14 +27,12 @@ export default function EarningsView({
   payouts,
   byEvent,
   account,
-  holdUntil,
   blockedReason,
 }: {
   balance: Balance;
   payouts: Payout[];
   byEvent: EventEarning[];
   account: PayoutAccount | null;
-  holdUntil: Date | null;
   blockedReason: string | null;
 }) {
   const paidKobo = balance.paidOutKobo - balance.pendingKobo + balance.splitKobo;
@@ -80,7 +78,7 @@ export default function EarningsView({
             minimumKobo={MIN_WITHDRAWAL_KOBO}
             releaseRule={releaseRule}
             blockedReason={blockedReason}
-            fixHref={!account || (blockedReason && !holdUntil) ? "#bank-account" : undefined}
+            fixHref={!account || blockedReason ? "#bank-account" : undefined}
             account={account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null}
           />
         </section>
@@ -199,7 +197,6 @@ export default function EarningsView({
           <h2 className="text-lg font-bold">Bank account</h2>
           <p className="mb-4 mt-0.5 text-sm text-muted">Where your withdrawals are paid.</p>
           <PayoutAccountForm
-            holdUntil={holdUntil ? lagos(holdUntil) : null}
             initial={
               account
                 ? { bankCode: account.bankCode, bankName: account.bankName, accountNumber: account.accountNumber, accountName: account.accountName }

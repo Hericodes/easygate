@@ -6,7 +6,7 @@ import { handleError, jsonError } from "@/lib/api";
 import { enforce } from "@/lib/rate-limit";
 import { balanceFor } from "@/lib/payouts";
 import { EARLY_RELEASE_PERCENT } from "@/lib/pricing";
-import { accountHoldUntil, MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, requestWithdrawal } from "@/lib/withdrawals";
+import { MIN_WITHDRAWAL_KOBO, PAYOUT_PROMISE_HOURS, requestWithdrawal } from "@/lib/withdrawals";
 
 /** The organizer's balance, withdrawal history and payout account (last 4 digits only), and the rules the app shows. */
 export async function GET() {
@@ -24,7 +24,6 @@ export async function GET() {
     earlyPercent: EARLY_RELEASE_PERCENT,
     promiseHours: PAYOUT_PROMISE_HOURS,
     account: account ? { bankName: account.bankName, last4: account.accountNumber.slice(-4), accountName: account.accountName } : null,
-    holdUntil: account ? accountHoldUntil(account) : null,
   });
 }
 

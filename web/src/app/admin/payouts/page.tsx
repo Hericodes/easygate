@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { balances } from "@/lib/payouts";
+import { accountIsNew } from "@/lib/withdrawals";
 import { EARLY_RELEASE_PERCENT, PAYOUT_PROMISE_HOURS, SERVICE_FEE_PERCENT } from "@/lib/pricing";
 import { money } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
@@ -111,6 +112,12 @@ export default async function AdminPayouts() {
                       <span className="text-hot">No bank account saved: decline it and ask the organizer to add one.</span>
                     )}
                   </div>
+                  {acct && accountIsNew(acct) && (
+                    <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800 ring-1 ring-red-200">
+                      <span className="font-semibold">New bank account, added or changed {lagos(acct.updatedAt)}. </span>
+                      Call the organizer on the number you already have and confirm it before you send the money.
+                    </p>
+                  )}
                   {(() => {
                     // Their balance after this request is less than what's still to come from upcoming events,
                     // so part of it is early money (EARLY_RELEASE_PERCENT) for events that haven't happened yet.

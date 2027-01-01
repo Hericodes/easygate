@@ -424,15 +424,15 @@ export async function sendWithdrawalRequestToAdmins(payoutId: string) {
   await sendEmail({ to: SITE.supportEmail, subject: `[Payout request] ${amount} for ${p.organizer.name}`, html, text, replyTo: p.organizer.email });
 }
 
-/** The payout bank account was added or changed (withdrawals to it start after the 24-hour hold). */
-export async function sendPayoutAccountChanged(userId: string, holdHours: number) {
+/** The payout bank account was added or changed (so the owner notices if it wasn't them). */
+export async function sendPayoutAccountChanged(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId }, include: { payoutAccount: true } });
   const a = user?.payoutAccount;
   if (!user || !a) return;
   const { html, text } = layout({
     heading: "Your payout bank account was changed",
     paragraphs: [
-      `Hi ${user.name.split(" ")[0]}, payouts will now go to the account below. For your security, it can receive payouts after ${holdHours} hours.`,
+      `Hi ${user.name.split(" ")[0]}, payouts will now go to the account below. We may call you before the first payout to it.`,
       "If you didn't make this change, change your password now and contact Look4Event support straight away.",
     ],
     details: [

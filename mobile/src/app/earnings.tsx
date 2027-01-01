@@ -117,7 +117,7 @@ export default function EarningsScreen() {
 }
 
 function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promise<void> }) {
-  const { balance, account, holdUntil, minimumKobo, promiseHours } = data;
+  const { balance, account, minimumKobo, promiseHours } = data;
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,9 +134,6 @@ function Withdraw({ data, onChanged }: { data: Earnings; onChanged: () => Promis
 
   const to = `${account.bankName} ••••${account.last4} (${account.accountName})`;
   const success = done ? <Notice tone="success">{done}</Notice> : null;
-  if (holdUntil) {
-    return <Notice tone="warning">{`For your security, your new bank account can receive payouts from ${eventDate(holdUntil)}.`}</Notice>;
-  }
   if (balance.availableKobo < minimumKobo) {
     return (
       <>

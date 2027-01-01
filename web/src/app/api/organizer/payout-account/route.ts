@@ -6,7 +6,6 @@ import { handleError, jsonError } from "@/lib/api";
 import { listBanks, resolveAccount } from "@/lib/banks";
 import { later } from "@/lib/later";
 import { sendPayoutAccountChanged } from "@/lib/notify";
-import { ACCOUNT_HOLD_HOURS } from "@/lib/withdrawals";
 import { audit } from "@/lib/audit";
 import { enforce } from "@/lib/rate-limit";
 
@@ -27,7 +26,7 @@ const schema = z.object({
 
 /**
  * Looks up or saves the payout account. Saving checks the account name with the bank (through the Avenz hub), so
- * admins pay the right person. A changed account can't receive payouts for 24 hours, and the organizer is emailed
+ * admins pay the right person. Admins are warned before paying a new or changed account, and the organizer is emailed
  * about the change.
  */
 export async function PUT(req: Request) {
@@ -50,7 +49,7 @@ export async function PUT(req: Request) {
     if (lookupOnly) return NextResponse.json({ accountName });
 
     const existing = await prisma.payoutAccount.findUnique({ where: { userId: user.id } });
-    // A new or changed account restarts the 24-hour hold (via updatedAt); the same account saved again keeps it.
+    // A new or changed account counts as new for 24 hours (via updatedAt); the same account saved again keeps it.
     const unchanged = existing && existing.bankCode === bankCode && existing.accountNumber === accountNumber;
     if (unchanged && existing.accountName === accountName) return NextResponse.json({ account: existing });
     const account = await prisma.payoutAccount.upsert({
@@ -67,7 +66,7 @@ export async function PUT(req: Request) {
         ...(unchanged ? { updatedAt: existing.updatedAt } : {}),
       },
     });
-    if (!unchanged) later(() => sendPayoutAccountChanged(user.id, ACCOUNT_HOLD_HOURS));
+    if (!unchanged) later(() => sendPayoutAccountChanged(user.id));
     await audit({
       actorId: user.id,
       action: "PAYOUT_ACCOUNT_SAVED",

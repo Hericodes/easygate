@@ -10,11 +10,8 @@ type Account = { bankCode: string; bankName: string; accountNumber: string; acco
 /** Choose the bank account withdrawals are sent to. The account name is looked up from the bank before saving. */
 export default function PayoutAccountForm({
   initial,
-  holdUntil,
 }: {
   initial: Account | null;
-  /** Set while a new or changed account is in its 24-hour security wait (formatted, Lagos time). */
-  holdUntil?: string | null;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState(!initial);
@@ -79,15 +76,9 @@ export default function PayoutAccountForm({
           <p className="text-sm text-muted">
             {initial.bankName} · ••••{initial.accountNumber.slice(-4)}
           </p>
-          {holdUntil ? (
-            <p className="mt-1 text-xs font-semibold text-amber-700">
-              New account: for your security, withdrawals to it start {holdUntil}.
-            </p>
-          ) : (
-            <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-accent">
-              <CheckIcon className="h-3.5 w-3.5" /> Withdrawals are sent to this account
-            </p>
-          )}
+          <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-accent">
+            <CheckIcon className="h-3.5 w-3.5" /> Withdrawals are sent to this account
+          </p>
         </div>
         <button type="button" onClick={() => setEditing(true)} className="btn-ghost">
           Change
@@ -131,8 +122,8 @@ export default function PayoutAccountForm({
       )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <p className="text-xs text-muted">
-        Withdrawals are sent here. It must be in your name or your organization&apos;s. For your security, a new or changed
-        account can receive withdrawals after 24 hours, and we email you about the change.
+        Withdrawals are sent here. It must be in your name or your organization&apos;s. For your security, we
+        email you when it changes and may call you before paying a new account.
       </p>
       <div className="flex gap-2">
         <button disabled={loading || !name} className="btn-primary">
