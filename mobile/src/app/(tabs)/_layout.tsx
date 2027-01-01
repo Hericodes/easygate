@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect, useState } from "react";
 import { AppState, type ColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bell } from "../../components/Bell";
 import { api } from "../../lib/api";
 import { checkUnread } from "../../lib/notifications";
@@ -16,6 +17,7 @@ const icon =
   );
 
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   // The Scan tab appears only for organizers and door staff with events to scan.
   const [canScan, setCanScan] = useState(false);
 
@@ -48,8 +50,9 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.page },
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line },
-        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11 },
+        // A little taller than the default, which cuts off the bottom of the labels.
+        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.line, height: 60 + insets.bottom },
+        tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15 },
       }}
     >
       <Tabs.Screen name="index" options={{ title: "Explore", tabBarIcon: icon("compass-outline", "compass") }} />

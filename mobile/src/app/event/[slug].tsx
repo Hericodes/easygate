@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { QuantityPicker } from "../../components/QuantityPicker";
 import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title, styles as uiStyles } from "../../components/ui";
@@ -19,6 +19,8 @@ export default function EventScreen() {
   const { slug = "" } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
   const headerHeight = useHeaderHeight();
+  // Show the whole flyer, but leave room for the title and date under it.
+  const flyerHeight = Math.round(useWindowDimensions().height * 0.42);
   const { data, error, loading, refreshing, refresh, reload } = useApi(() => api.event(slug), [slug]);
   const event = data?.event;
 
@@ -177,11 +179,11 @@ export default function EventScreen() {
           }}
         />
         <ScrollView
-          contentContainerStyle={{ paddingBottom: space.xl }}
+          contentContainerStyle={{ paddingBottom: space.xl }} keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
         >
           {flyer ? (
-            <Image source={{ uri: flyer }} style={styles.flyer} contentFit="contain" transition={150} accessibilityLabel={`${event.title} flyer`} />
+            <Image source={{ uri: flyer }} style={[styles.flyer, { height: flyerHeight }]} contentFit="contain" transition={150} accessibilityLabel={`${event.title} flyer`} />
           ) : (
             <View style={[styles.cover, { backgroundColor: cat.color }]}>
               <Title size={30} style={{ color: colors.paper, textAlign: "center" }}>
@@ -246,6 +248,45 @@ export default function EventScreen() {
                 {event.ticketTypes.map((t) => (
                   <TicketOption key={t.id} ticket={t} selected={t.id === selected} onSelect={() => setSelected(t.id)} />
                 ))}
+                {paidTicket ? (
+                  quote ? (
+                    <View style={styles.promoApplied}>
+                      <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
+                      <Text style={{ flex: 1, color: colors.accent, fontFamily: fonts.semibold }}>
+                        {quote.code} applied ({quote.label})
+                      </Text>
+                      <Pressable onPress={removePromo} hitSlop={10} accessibilityRole="button">
+                        <Text style={{ color: colors.accent, textDecorationLine: "underline", fontSize: 13 }}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  ) : promoOpen ? (
+                    <View style={{ gap: 6 }}>
+                      <View style={styles.buyRow}>
+                        <TextInput
+                          value={promoInput}
+                          onChangeText={(t) => setPromoInput(t.toUpperCase().replace(/[^A-Z0-9-]/g, ""))}
+                          placeholder="Promo code"
+                          placeholderTextColor="#a39a8c"
+                          accessibilityLabel="Promo code"
+                          autoCapitalize="characters"
+                          autoCorrect={false}
+                          autoFocus
+                          maxLength={20}
+                          returnKeyType="done"
+                          onSubmitEditing={applyPromo}
+                          style={[uiStyles.input, { flex: 1, minHeight: 44 }]}
+                        />
+                        <Button title="Apply" variant="secondary" onPress={applyPromo} loading={promoBusy} style={{ minHeight: 44 }} />
+                      </View>
+                      {promoError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{promoError}</Text> : null}
+                    </View>
+                  ) : (
+                    <Pressable onPress={() => setPromoOpen(true)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
+                      <Text style={{ color: colors.brandDark, fontFamily: fonts.semibold, textDecorationLine: "underline" }}>Have a promo code?</Text>
+                    </Pressable>
+                  )
+                ) : null}
+                {paidTicket ? <Muted style={{ fontSize: 13 }}>We hold your seats for 15 minutes while you pay.</Muted> : null}
                 {event.maxPerUser < MAX_PER_ORDER ? (
                   <Muted style={{ fontSize: 13 }}>Limit {event.maxPerUser} per person for this event.</Muted>
                 ) : null}
@@ -268,48 +309,7 @@ export default function EventScreen() {
               </View>
               <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
             </View>
-            {paidTicket ? (
-              quote ? (
-                <View style={styles.promoApplied}>
-                  <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
-                  <Text style={{ flex: 1, color: colors.accent, fontFamily: fonts.semibold }}>
-                    {quote.code} applied ({quote.label})
-                  </Text>
-                  <Pressable onPress={removePromo} hitSlop={10} accessibilityRole="button">
-                    <Text style={{ color: colors.accent, textDecorationLine: "underline", fontSize: 13 }}>Remove</Text>
-                  </Pressable>
-                </View>
-              ) : promoOpen ? (
-                <View style={{ gap: 6 }}>
-                  <View style={styles.buyRow}>
-                    <TextInput
-                      value={promoInput}
-                      onChangeText={(t) => setPromoInput(t.toUpperCase().replace(/[^A-Z0-9-]/g, ""))}
-                      placeholder="Promo code"
-                      placeholderTextColor="#a39a8c"
-                      accessibilityLabel="Promo code"
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      autoFocus
-                      maxLength={20}
-                      returnKeyType="done"
-                      onSubmitEditing={applyPromo}
-                      style={[uiStyles.input, { flex: 1, minHeight: 44 }]}
-                    />
-                    <Button title="Apply" variant="secondary" onPress={applyPromo} loading={promoBusy} style={{ minHeight: 44 }} />
-                  </View>
-                  {promoError ? <Text style={{ color: colors.danger, fontSize: 13 }}>{promoError}</Text> : null}
-                </View>
-              ) : (
-                <Pressable onPress={() => setPromoOpen(true)} hitSlop={8} accessibilityRole="button" style={{ alignSelf: "flex-start" }}>
-                  <Text style={{ color: colors.brandDark, fontFamily: fonts.semibold, textDecorationLine: "underline" }}>Have a promo code?</Text>
-                </Pressable>
-              )
-            ) : null}
             <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} disabled={promoBusy} />
-            {ticket.priceKobo > 0 ? (
-              <Muted style={{ fontSize: 12, textAlign: "center" }}>We hold your seats for 15 minutes while you pay.</Muted>
-            ) : null}
           </View>
         ) : null}
       </KeyboardAvoidingView>
@@ -358,7 +358,7 @@ function TicketOption({ ticket, selected, onSelect }: { ticket: TicketType; sele
 }
 
 const styles = StyleSheet.create({
-  flyer: { width: "100%", aspectRatio: 4 / 5, backgroundColor: colors.ink },
+  flyer: { width: "100%", backgroundColor: colors.ink },
   cover: { width: "100%", aspectRatio: 4 / 3, alignItems: "center", justifyContent: "center", padding: space.xl },
   body: { padding: space.lg, gap: space.lg },
   organizer: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md },
@@ -376,7 +376,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.line,
     backgroundColor: colors.paper,
-    padding: space.lg,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
     gap: space.md,
   },
   buyRow: { flexDirection: "row", alignItems: "center", gap: space.md },

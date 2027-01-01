@@ -31,7 +31,6 @@ export async function saveJson(key: string, value: unknown) {
 /** Keys for things cached per account. Cleared on log out. */
 export const cacheKeys = {
   tickets: "l4e_cache_tickets",
-  phone: "l4e_cache_phone",
   notificationsSeen: "l4e_notifications_seen",
 };
 

@@ -82,6 +82,7 @@ export default function TicketsScreen() {
   );
 }
 
+/** One ticket. The row's style must be one flat object: Link drops style arrays and functions on its child. */
 function TicketRow({ ticket }: { ticket: Ticket }) {
   const status = ticketStatus(ticket);
   const s = STATUS_LABEL[status];
@@ -89,7 +90,7 @@ function TicketRow({ ticket }: { ticket: Ticket }) {
   const faded = status !== "valid";
   return (
     <Link href={{ pathname: "/ticket/[code]", params: { code: ticket.code } }} asChild>
-      <Pressable style={[styles.row, faded && { opacity: 0.75 }]} accessibilityRole="link">
+      <Pressable style={StyleSheet.flatten([styles.row, faded && { opacity: 0.75 }])} accessibilityRole="link">
         <View style={styles.date}>
           <Text style={styles.month}>{p.month}</Text>
           <Text style={styles.day}>{p.day}</Text>

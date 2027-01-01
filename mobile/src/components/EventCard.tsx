@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import { Link } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { absoluteUrl } from "../lib/config";
 import { availability, dateParts, lowestPrice, naira, soonLabel } from "../lib/format";
@@ -9,6 +10,7 @@ import { Badge, Muted, Text, Title } from "./ui";
 
 /** A poster-style event card: the flyer, then date, title, venue and the lowest price. */
 export function EventCard({ event }: { event: EventSummary }) {
+  const [pressed, setPressed] = useState(false);
   const cat = categoryMeta(event.category);
   const p = dateParts(event.startsAt);
   const { soldOut, sellingFast } = availability(event.ticketTypes);
@@ -22,7 +24,10 @@ export function EventCard({ event }: { event: EventSummary }) {
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`${event.title}, ${p.weekday} ${p.day} ${p.month} at ${event.venue}`}
-        style={({ pressed }) => [styles.card, pressed && { opacity: 0.9 }]}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        // One flat object: Link drops style arrays and functions on its child.
+        style={StyleSheet.flatten([styles.card, pressed && { opacity: 0.9 }])}
       >
         {flyer ? (
           <Image source={{ uri: flyer }} style={styles.flyer} contentFit="cover" transition={150} />

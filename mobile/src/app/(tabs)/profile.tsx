@@ -139,10 +139,11 @@ export default function ProfileScreen() {
   );
 }
 
+/** A menu row. Its style must be one flat object: Link drops style arrays and functions on its child. */
 function Row({ href, icon, label, last }: { href: Href; icon: React.ComponentProps<typeof Ionicons>["name"]; label: string; last?: boolean }) {
   return (
     <Link href={href} asChild>
-      <Pressable style={[styles.row, !last && styles.rowBorder]} accessibilityRole="link">
+      <Pressable style={StyleSheet.flatten([styles.row, !last && styles.rowBorder])} accessibilityRole="link">
         <Ionicons name={icon} size={20} color={colors.ink} />
         <Text style={{ flex: 1, fontFamily: fonts.medium }}>{label}</Text>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />

@@ -11,6 +11,7 @@ export type User = {
   email: string;
   role: Role;
   campus?: string | null;
+  phone?: string | null;
   avatarUrl?: string | null;
   emailVerifiedAt?: string | null;
 };

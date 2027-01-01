@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
   resultSmall: { color: "rgba(255,255,255,0.85)", fontSize: 12 },
   input: {
     flex: 1,
+    minWidth: 0,
     minHeight: 50,
     borderWidth: 1,
     borderColor: colors.line,
