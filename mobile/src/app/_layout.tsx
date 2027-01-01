@@ -81,6 +81,11 @@ function RootStack({ introChecking }: { introChecking: boolean }) {
         <Stack.Screen name="change-password" options={{ title: "Change password" }} />
         <Stack.Screen name="scanner/[eventId]" options={{ title: "Scan tickets" }} />
       </Stack.Protected>
+      {/* Help, Terms and guest pages: open to everyone. Kept in a group like the others, because a screen outside
+          any group becomes the first one people see. */}
+      <Stack.Protected guard>
+        <Stack.Screen name="web" options={{ title: "" }} />
+      </Stack.Protected>
     </Stack>
   );
 }

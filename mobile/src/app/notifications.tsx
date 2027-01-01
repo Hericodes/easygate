@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, Loading, Muted, Text } from "../components/ui";
 import { useApi } from "../hooks/useApi";
 import { absoluteUrl } from "../lib/config";
 import { eventDate } from "../lib/format";
+import { appScreen } from "../lib/links";
 import { isNewer, openNotifications } from "../lib/notifications";
 import type { AppNotification } from "../lib/types";
 import { colors, fonts, radius, space } from "../theme";
@@ -27,15 +28,9 @@ export default function NotificationsScreen() {
 
   /** Opens the matching screen in the app, or the website for things the app doesn't have (organizer and admin tools). */
   const open = (href: string) => {
-    const path = href.split(/[?#]/)[0];
-    const [, section, id, more] = path.split("/");
-    if (path === "/organizer/payouts") router.push("/earnings");
-    else if (path === "/tickets/history") router.push("/orders");
-    else if (section === "tickets" && id && !more) router.push({ pathname: "/ticket/[code]", params: { code: id } });
-    else if (section === "events" && id && !more) router.push({ pathname: "/event/[slug]", params: { slug: id } });
-    else if (section === "organizer" && id === "events" && more && path.endsWith("/scan")) {
-      router.push({ pathname: "/scanner/[eventId]", params: { eventId: more } });
-    } else void WebBrowser.openBrowserAsync(absoluteUrl(href)!);
+    const screen = appScreen(href);
+    if (screen) router.push(screen);
+    else void WebBrowser.openBrowserAsync(absoluteUrl(href)!);
   };
 
   return (

@@ -1,12 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { Link, useFocusEffect, useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { useCallback, useRef } from "react";
 import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
 import { Badge, Button, EmptyState, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title } from "../../components/ui";
+import { openOutside } from "../../components/WebPage";
 import { useApi } from "../../hooks/useApi";
 import { dateParts, eventDate, timeOnly } from "../../lib/format";
+import { isOurSite, opensInApp, splitUrl } from "../../lib/links";
 import { loadTickets, STATUS_LABEL, ticketStatus } from "../../lib/tickets";
 import type { GuestEvent, Ticket } from "../../lib/types";
 import { colors, fonts, radius, space } from "../../theme";
@@ -113,15 +114,21 @@ function TicketRow({ ticket }: { ticket: Ticket }) {
   );
 }
 
-/** An online event you're registered for: opens your guest page (meeting link, materials) in the browser. */
+/** An online event you're registered for: opens your guest page (meeting link, materials). */
 function GuestEventRow({ event }: { event: GuestEvent }) {
+  const router = useRouter();
+  const open = () => {
+    const path = isOurSite(event.guestUrl) ? splitUrl(event.guestUrl)!.path : "";
+    if (opensInApp(path)) router.push({ pathname: "/web", params: { path, title: event.title } });
+    else openOutside(event.guestUrl);
+  };
   const p = dateParts(event.startsAt);
   const over = event.ended || event.cancelled;
   return (
     <Pressable
       style={[styles.row, over && { opacity: 0.75 }]}
       accessibilityRole="link"
-      onPress={() => void WebBrowser.openBrowserAsync(event.guestUrl, { dismissButtonStyle: "close" })}
+      onPress={open}
     >
       <View style={styles.date}>
         <Text style={styles.month}>{p.month}</Text>

@@ -130,6 +130,13 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
+      <Card style={{ padding: 0 }}>
+        <Row href={page("/help", "Help")} icon="help-circle-outline" label="Help & contact" />
+        <Row href={page("/refunds", "Refund policy")} icon="return-down-back-outline" label="Refund policy" />
+        <Row href={page("/terms", "Terms")} icon="document-text-outline" label="Terms" />
+        <Row href={page("/privacy", "Privacy")} icon="shield-checkmark-outline" label="Privacy" last />
+      </Card>
+
       <Button title="Log out" variant="danger" onPress={logOut} />
 
       <Muted style={{ textAlign: "center", fontSize: 12 }}>
@@ -138,6 +145,9 @@ export default function ProfileScreen() {
     </ScrollView>
   );
 }
+
+/** A page of the website, shown inside the app. */
+const page = (path: string, title: string): Href => ({ pathname: "/web", params: { path, title } });
 
 /** A menu row. Its style must be one flat object: Link drops style arrays and functions on its child. */
 function Row({ href, icon, label, last }: { href: Href; icon: React.ComponentProps<typeof Ionicons>["name"]; label: string; last?: boolean }) {

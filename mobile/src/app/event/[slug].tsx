@@ -9,6 +9,7 @@ import { QuantityPicker } from "../../components/QuantityPicker";
 import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title, styles as uiStyles } from "../../components/ui";
 import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
+import { rememberCheckout } from "../../lib/checkout";
 import { absoluteUrl, API_URL, MAX_PER_ORDER } from "../../lib/config";
 import { eventDate, hasEnded, naira, plural, ticketsLeft } from "../../lib/format";
 import { buyerPrice, ticketFee } from "../../lib/pricing";
@@ -148,7 +149,8 @@ export default function EventScreen() {
         router.navigate("/tickets");
       } else {
         const url = redirectUrl.startsWith("/") ? `${API_URL}${redirectUrl}` : redirectUrl;
-        router.push({ pathname: "/payment/[reference]", params: { reference, url } });
+        rememberCheckout(reference, url);
+        router.push({ pathname: "/payment/[reference]", params: { reference } });
       }
       void refresh();
     } catch (err) {

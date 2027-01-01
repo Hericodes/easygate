@@ -1,11 +1,12 @@
+import { Link } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { FormScreen } from "../components/FormScreen";
 import { GoogleButton, OrDivider } from "../components/GoogleButton";
-import { Button, Field, Muted, Notice, Title } from "../components/ui";
+import { Button, Field, Muted, Notice, Text, Title } from "../components/ui";
 import { useAuth } from "../context/auth";
 import { errorMessage } from "../lib/api";
-import { space } from "../theme";
+import { colors, fonts, space } from "../theme";
 
 export default function SignupScreen() {
   const { signUp } = useAuth();
@@ -63,6 +64,19 @@ export default function SignupScreen() {
         onSubmitEditing={submit}
       />
       <Button title="Create account" onPress={submit} loading={busy} />
+      <Muted style={{ fontSize: 13, textAlign: "center" }}>
+        By creating an account, you agree to our{" "}
+        <Link href={{ pathname: "/web", params: { path: "/terms", title: "Terms" } }}>
+          <Text style={styles.link}>Terms</Text>
+        </Link>{" "}
+        and{" "}
+        <Link href={{ pathname: "/web", params: { path: "/privacy", title: "Privacy" } }}>
+          <Text style={styles.link}>Privacy Policy</Text>
+        </Link>
+        .
+      </Muted>
     </FormScreen>
   );
 }
+
+const styles = { link: { color: colors.brand, fontFamily: fonts.semibold, fontSize: 13 } };
