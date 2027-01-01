@@ -1,0 +1,33 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { getCurrentUser, isVerifiedOrganizer } from "@/lib/auth";
+import { jsonError } from "@/lib/api";
+import { organizerById, organizerEvents } from "@/lib/organizer-profile";
+
+/**
+ * An organizer's public page, for the mobile app: the same as /organizers/:id on the website, but only with events
+ * anyone can buy tickets for (the app can't register guests for code-only events yet).
+ */
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const organizer = await organizerById(id);
+  if (!organizer) return jsonError("Organizer not found", 404);
+  const [[events, hosted], user] = await Promise.all([organizerEvents(id), getCurrentUser()]);
+  const following = user ? await prisma.follow.count({ where: { followerId: user.id, organizerId: id } }) : 0;
+  const orgName = organizer.applications[0]?.orgName ?? null;
+  return NextResponse.json({
+    organizer: {
+      id: organizer.id,
+      name: organizer.name,
+      orgName: orgName === organizer.name ? null : orgName,
+      bio: organizer.bio,
+      avatarUrl: organizer.avatarUrl,
+      verified: isVerifiedOrganizer(organizer),
+      since: organizer.createdAt,
+      followers: organizer._count.followers,
+      hosted,
+    },
+    events: events.filter((e) => e.access === "PUBLIC"),
+    following: following > 0,
+  });
+}

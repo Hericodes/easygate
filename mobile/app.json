@@ -3,7 +3,7 @@
     "name": "Look4Event",
     "slug": "look4event",
     "scheme": "look4event",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -45,7 +45,15 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-video"
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Look4Event opens your photos so you can choose a profile picture.",
+          "cameraPermission": "Look4Event uses the camera to scan guests' ticket QR codes at the door.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "extra": {
       "router": {
@@ -57,6 +65,12 @@
         "projectId": "35a59fca-907e-4767-9771-cdef63bc6877"
       }
     },
-    "owner": "hericodes"
+    "owner": "hericodes",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/35a59fca-907e-4767-9771-cdef63bc6877"
+    }
   }
 }

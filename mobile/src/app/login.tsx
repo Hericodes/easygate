@@ -33,11 +33,11 @@ export default function LoginScreen() {
   };
 
   return (
-    <FormScreen safeTop>
-      <View style={{ marginTop: space.xxl, marginBottom: space.lg, gap: space.md }}>
+    <FormScreen>
+      <View style={{ marginBottom: space.sm, gap: space.md }}>
         <Image source={require("../../assets/icon.png")} style={{ width: 56, height: 56, borderRadius: 14 }} />
         <Title size={34}>Welcome back</Title>
-        <Muted>Log in to get tickets for events at OOU.</Muted>
+        <Muted>Log in to get tickets, save events and follow organizers.</Muted>
       </View>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}

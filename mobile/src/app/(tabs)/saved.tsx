@@ -3,7 +3,9 @@ import { useCallback, useRef } from "react";
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { EventCard } from "../../components/EventCard";
+import { SignInPrompt } from "../../components/SignInPrompt";
 import { Button, EmptyState, ErrorState, Loading, Muted, SectionTitle, Text } from "../../components/ui";
+import { useAuth } from "../../context/auth";
 import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
 import { absoluteUrl } from "../../lib/config";
@@ -11,6 +13,12 @@ import type { Organizer } from "../../lib/types";
 import { colors, fonts, radius, space } from "../../theme";
 
 export default function SavedScreen() {
+  const { user } = useAuth();
+  if (!user) return <SignInPrompt title="Keep events you like" body="Log in to save events and follow organizers, so you hear about their next one." />;
+  return <Saved key={user.id} />;
+}
+
+function Saved() {
   const router = useRouter();
   const { data, setData, error, loading, refreshing, refresh, reload } = useApi(api.saved);
   const first = useRef(true);

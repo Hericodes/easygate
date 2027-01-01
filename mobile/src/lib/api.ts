@@ -1,3 +1,4 @@
+import { File } from "expo-file-system";
 import { API_URL } from "./config";
 import type {
   AccountResponse,
@@ -8,11 +9,12 @@ import type {
   CheckinResult,
   CreateOrderResponse,
   OrderQuote,
-  EventDetail,
+  EventResponse,
   EventsPage,
   GuestList,
   OrderHistory,
   OrderStatusResponse,
+  OrganizerPage,
   SavedResponse,
   ScanEvent,
   GuestEvent,
@@ -58,10 +60,11 @@ export async function request<T>(path: string, { method = "GET", body, timeoutMs
       method,
       headers: {
         Accept: "application/json",
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        // A file upload sets its own content type.
+        ...(body !== undefined && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         ...(sentToken ? { Authorization: `Bearer ${sentToken}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       signal: controller.signal,
     });
   } catch {
@@ -105,6 +108,13 @@ export const api = {
   resendVerification: () =>
     request<{ ok: true; alreadyVerified?: boolean }>("/api/auth/verify-email", { method: "POST" }),
   updateAccount: (data: AccountUpdate) => request<AccountResponse>("/api/account", { method: "PATCH", body: data }),
+  /** A JPEG on the phone becomes the profile photo. */
+  uploadAvatar: (uri: string) => {
+    const form = new FormData();
+    form.append("file", new File(uri) as unknown as Blob);
+    return request<{ avatarUrl: string }>("/api/account/avatar", { method: "POST", body: form, timeoutMs: 60_000 });
+  },
+  removeAvatar: () => request<{ avatarUrl: null }>("/api/account/avatar", { method: "DELETE" }),
   changePassword: (currentPassword: string | undefined, newPassword: string) =>
     request<{ ok: true; token: string }>("/api/account/password", {
       method: "POST",
@@ -120,13 +130,14 @@ export const api = {
     const s = qs.toString();
     return request<EventsPage>(`/api/events${s ? `?${s}` : ""}`);
   },
-  event: (slug: string) => request<{ event: EventDetail }>(`/api/events/${encodeURIComponent(slug)}`),
+  event: (slug: string) => request<EventResponse>(`/api/events/${encodeURIComponent(slug)}`),
   saveEvent: (slug: string, save: boolean) =>
     request<{ saved: boolean }>(`/api/events/${encodeURIComponent(slug)}/save`, { method: save ? "POST" : "DELETE" }),
   follow: (organizerId: string, follow: boolean) =>
     request<{ following: boolean; followers: number }>(`/api/organizers/${encodeURIComponent(organizerId)}/follow`, {
       method: follow ? "POST" : "DELETE",
     }),
+  organizer: (id: string) => request<OrganizerPage>(`/api/organizers/${encodeURIComponent(id)}`),
   saved: () => request<SavedResponse>("/api/saved"),
 
   // Buying and tickets
@@ -135,6 +146,19 @@ export const api = {
   quoteOrder: (ticketTypeId: string, quantity: number, promoCode: string) =>
     request<OrderQuote>("/api/orders/quote", { method: "POST", body: { ticketTypeId, quantity, promoCode } }),
   order: (reference: string) => request<OrderStatusResponse>(`/api/orders/${encodeURIComponent(reference)}`),
+  /** Has the website check an unfinished payment with Avenz Lab. It answers with a web page, so read the orders again after. */
+  checkPayment: async (reference: string) => {
+    try {
+      await fetch(`${API_URL}/api/payments/verify?reference=${encodeURIComponent(reference)}`);
+    } catch {
+      throw new ApiError("Can't reach Look4Event. Check your internet connection and try again.", 0);
+    }
+  },
+  askForRefund: (reference: string, reason: string, details: string) =>
+    request<{ ok: true }>(`/api/orders/${encodeURIComponent(reference)}/refund-request`, {
+      method: "POST",
+      body: { reason, details: details || undefined },
+    }),
   orders: () => request<OrderHistory>("/api/orders"),
   tickets: () => request<{ tickets: Ticket[]; guestEvents?: GuestEvent[] }>("/api/tickets"),
   transferTicket: (code: string, email: string) =>

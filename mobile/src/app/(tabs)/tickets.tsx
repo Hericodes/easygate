@@ -3,8 +3,10 @@ import { Image } from "expo-image";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef } from "react";
 import { Pressable, RefreshControl, SectionList, StyleSheet, View } from "react-native";
+import { SignInPrompt } from "../../components/SignInPrompt";
 import { Badge, Button, EmptyState, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title } from "../../components/ui";
 import { openOutside } from "../../components/WebPage";
+import { useAuth } from "../../context/auth";
 import { useApi } from "../../hooks/useApi";
 import { dateParts, eventDate, timeOnly } from "../../lib/format";
 import { isOurSite, opensInApp, splitUrl } from "../../lib/links";
@@ -13,6 +15,12 @@ import type { GuestEvent, Ticket } from "../../lib/types";
 import { colors, fonts, radius, space } from "../../theme";
 
 export default function TicketsScreen() {
+  const { user } = useAuth();
+  if (!user) return <SignInPrompt title="Your tickets live here" body="Log in to see the tickets you've bought, with the QR code to show at the door." />;
+  return <Tickets key={user.id} />;
+}
+
+function Tickets() {
   const router = useRouter();
   const { data, error, loading, refreshing, refresh, reload } = useApi(loadTickets);
   const first = useRef(true);

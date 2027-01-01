@@ -60,23 +60,43 @@ npx eas-cli@latest build --platform android --profile preview  # an APK to insta
 
 `--profile production` makes the file for Google Play instead.
 
+## Send an update to phones that already have the app
+
+Builds from version 1.1.0 on include Expo Update, so most changes (screens, wording, fixes) don't need a new build:
+
+```bash
+npx eas-cli@latest update --channel preview --environment preview --message "What changed"
+```
+
+Use `--channel production --environment production` for the store version. The app fetches the update when it starts and
+normally shows it the next time it's opened after that.
+
+A change to native parts (a new package with native code, permissions, the icon, an Expo upgrade) needs a new build. **Raise
+`version` in `app.json` whenever that happens**: updates only go to builds with the same version, which keeps new
+code off builds that can't run it. Installing the new build over the old one keeps people signed in.
+
 ## What's in it
 
+- **Without an account:** browse events, open event and organizer pages, share, and read Help, Terms and the policies. Logging in
+  from an event brings you back to it.
 - **Accounts:** log in, sign up, forgot password. "Continue with Google" opens the website's Google sign-in in a secure browser
   window and comes back with a one-time code (needs a real build: Expo Go doesn't open `look4event://` links). The reset link is emailed and opens the website, where the new
   password is set. The login token is kept in the phone's secure storage; if the API rejects it (401), the app signs out.
 - **Explore:** upcoming events with search, type filters, endless scrolling and pull to refresh.
-- **Event page:** flyer, details, organizer (follow/unfollow), save with the heart, ticket types with what's left,
+- **Event page:** flyer (tap for full screen), share button, details, organizer (follow/unfollow), save with the heart, ticket types with what's left,
   quantity (up to 10 per order and the event's per-person limit). Cancelled and ended events can't be bought.
-- **Buying:** free tickets go straight to My tickets. Paid tickets open the secure checkout in an in-app browser; when you come
-  back, the app checks the order every 2 seconds for up to a minute and shows paid, failed, refunded or still processing.
+- **Buying:** free tickets go straight to My tickets. Paid tickets open the secure checkout inside the app
+  (`components/WebPage.tsx`). Afterwards the app checks the order every 2 seconds for up to a minute and shows paid, failed,
+  refunded or still processing.
   Seats are held for 15 minutes. Errors from the API (sold out, per-person limit, confirm your email) are shown as sent.
 - **My tickets:** upcoming and past, a large QR code per ticket (the screen stays on while it's open), status
   (valid, used, event ended, refunded or cancelled), and "Send to a friend" with a confirm step.
   The last ticket list is saved on the phone, so tickets open at the gate with no signal.
-- **Order history** with totals and every order status.
+- **Order history** with totals and every order status, "Check payment" for one that's still pending, and refund requests when an
+  event's date or venue changed.
+- **Organizer page:** photo, bio, verified badge, followers, follow button and events.
 - **Saved:** saved events and the organizers you follow.
-- **Profile:** edit name, email and phone, change password (the app keeps the new token the API returns), resend
+- **Profile:** edit photo, name, email, phone and bio, change password (the app keeps the new token the API returns), resend
   the email confirmation link, log out.
 - **Scan** (only shown to organizers and door staff with events to scan): pick an event, then scan QR codes with the
   camera or type a code. Works offline like the website's scanner: download the guest list (ticket codes are SHA-256
@@ -89,9 +109,11 @@ npx eas-cli@latest build --platform android --profile preview  # an APK to insta
 ```
 src/
   app/                 Screens (Expo Router: every file is a route)
-    _layout.tsx        Fonts, auth provider, and which screens need you signed in
+    _layout.tsx        Fonts, auth provider, and which screens need you signed in (tabs, events and organizers don't)
     (tabs)/            Explore, My tickets, Saved, Scan, Profile
     event/[slug].tsx   Event page and buying
+    organizer/[id].tsx Organizer page
+    web.tsx            Website pages shown inside the app (help, terms)
     payment/[reference].tsx  Checkout and payment status
     ticket/[code].tsx  One ticket with its QR code and "Send to a friend"
     scanner/[eventId].tsx    Door scanner
@@ -106,4 +128,4 @@ src/
 
 - **Push notifications** (e.g. event reminders, "your ticket was sent to you").
 - **Store release.** Needs Google Play and Apple developer accounts, and "Delete my account" in the app (both stores ask for it).
-- Organizer tools (creating events, sales dashboard, payouts), profile photo upload, and the organizer application stay on the website.
+- Organizer tools (creating events, sales dashboard, payouts), and the organizer application stay on the website.

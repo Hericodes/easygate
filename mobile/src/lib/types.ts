@@ -12,6 +12,7 @@ export type User = {
   role: Role;
   campus?: string | null;
   phone?: string | null;
+  bio?: string | null;
   avatarUrl?: string | null;
   emailVerifiedAt?: string | null;
 };
@@ -44,6 +45,26 @@ export type EventSummary = EventBase & { ticketTypes: SeatCounts[] };
 
 /** GET /api/events/:slug */
 export type EventDetail = EventBase & { ticketTypes: TicketType[]; organizer: { name: string } };
+
+/** GET /api/events/:slug. `saved` and `following` are false when signed out. */
+export type EventResponse = { event: EventDetail; saved: boolean; following: boolean };
+
+/** GET /api/organizers/:id */
+export type OrganizerPage = {
+  organizer: {
+    id: string;
+    name: string;
+    orgName: string | null;
+    bio: string | null;
+    avatarUrl: string | null;
+    verified: boolean;
+    since: string;
+    followers: number;
+    hosted: number;
+  };
+  events: EventSummary[];
+  following: boolean;
+};
 
 export type EventsPage = { events: EventSummary[]; nextCursor: string | null };
 
@@ -84,6 +105,9 @@ export type OrderHistory = {
     createdAt: string;
     paidAt: string | null;
     refundReason: string | null;
+    canAskForRefund: boolean;
+    refundAskStatus: "PENDING" | "APPROVED" | "DECLINED" | null;
+    refundAskNote: string | null;
     event: { title: string; slug: string; venue: string; startsAt: string };
     ticketType: { name: string };
     tickets: { checkedInAt: string | null }[];
@@ -107,7 +131,7 @@ export type Ticket = {
 };
 
 /** PATCH /api/account */
-export type AccountUpdate = { name: string; email: string; phone?: string };
+export type AccountUpdate = { name: string; email: string; phone?: string; bio?: string };
 export type AccountResponse = {
   user: User & { phone: string | null; bio: string | null };
 };

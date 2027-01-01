@@ -3,15 +3,17 @@ import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { QuantityPicker } from "../../components/QuantityPicker";
 import { Badge, Button, Card, ErrorState, Loading, Muted, Notice, SectionTitle, Text, Title, styles as uiStyles } from "../../components/ui";
+import { useAuth } from "../../context/auth";
 import { useApi } from "../../hooks/useApi";
 import { api, errorMessage } from "../../lib/api";
 import { rememberCheckout } from "../../lib/checkout";
 import { absoluteUrl, API_URL, MAX_PER_ORDER } from "../../lib/config";
 import { eventDate, hasEnded, naira, plural, ticketsLeft } from "../../lib/format";
+import { shareEvent } from "../../lib/share";
 import { buyerPrice, ticketFee } from "../../lib/pricing";
 import type { OrderQuote, TicketType } from "../../lib/types";
 import { categoryMeta, colors, fonts, radius, space } from "../../theme";
@@ -19,16 +21,17 @@ import { categoryMeta, colors, fonts, radius, space } from "../../theme";
 export default function EventScreen() {
   const { slug = "" } = useLocalSearchParams<{ slug: string }>();
   const router = useRouter();
+  const { user } = useAuth();
   const headerHeight = useHeaderHeight();
   // Show the whole flyer, but leave room for the title and date under it.
   const flyerHeight = Math.round(useWindowDimensions().height * 0.42);
-  const { data, error, loading, refreshing, refresh, reload } = useApi(() => api.event(slug), [slug]);
+  const { data, error, loading, refreshing, refresh, reload } = useApi(() => api.event(slug), [slug, user?.id]); // again after logging in
   const event = data?.event;
 
-  // Whether you saved this event / follow its organizer comes from /api/saved.
+  // Whether you saved this event / follow its organizer comes with the event.
   const [saved, setSaved] = useState(false);
   const [following, setFollowing] = useState(false);
-  const [savedKnown, setSavedKnown] = useState(false);
+  const [bigFlyer, setBigFlyer] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [buying, setBuying] = useState(false);
@@ -72,16 +75,10 @@ export default function EventScreen() {
   }, [promoCode, promoTry, ticket, qty, paidTicket]);
 
   useEffect(() => {
-    if (!event) return;
-    api
-      .saved()
-      .then((s) => {
-        setSaved(s.events.some((e) => e.id === event.id));
-        setFollowing(s.following.some((o) => o.id === event.organizerId));
-        setSavedKnown(true);
-      })
-      .catch(() => setSavedKnown(true));
-  }, [event]);
+    if (!data) return;
+    setSaved(data.saved);
+    setFollowing(data.following);
+  }, [data]);
 
   // Pick the first ticket type that's still available.
   useEffect(() => {
@@ -115,6 +112,7 @@ export default function EventScreen() {
   };
 
   const toggleSave = async () => {
+    if (!user) return router.push("/login");
     setToggling("save");
     try {
       const r = await api.saveEvent(event.slug, !saved);
@@ -127,6 +125,7 @@ export default function EventScreen() {
   };
 
   const toggleFollow = async () => {
+    if (!user) return router.push("/login");
     setToggling("follow");
     try {
       const r = await api.follow(event.organizerId, !following);
@@ -139,6 +138,7 @@ export default function EventScreen() {
   };
 
   const buy = async () => {
+    if (!user) return router.push("/login"); // and back here, ready to buy
     if (!ticket) return;
     setBuying(true);
     setBuyError(null);
@@ -167,7 +167,10 @@ export default function EventScreen() {
           options={{
             title: "",
             headerRight: () =>
-              savedKnown ? (
+              <View style={styles.headerButtons}>
+                <Pressable onPress={() => void shareEvent(event)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Share event">
+                  <Ionicons name="share-social-outline" size={24} color={colors.ink} />
+                </Pressable>
                 <Pressable
                   onPress={toggleSave}
                   disabled={toggling === "save"}
@@ -177,7 +180,7 @@ export default function EventScreen() {
                 >
                   <Ionicons name={saved ? "heart" : "heart-outline"} size={26} color={saved ? colors.hot : colors.ink} />
                 </Pressable>
-              ) : null,
+              </View>
           }}
         />
         <ScrollView
@@ -185,7 +188,9 @@ export default function EventScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
         >
           {flyer ? (
-            <Image source={{ uri: flyer }} style={[styles.flyer, { height: flyerHeight }]} contentFit="contain" transition={150} accessibilityLabel={`${event.title} flyer`} />
+            <Pressable onPress={() => setBigFlyer(true)} accessibilityRole="imagebutton" accessibilityLabel={`${event.title} flyer. Opens full screen`}>
+              <Image source={{ uri: flyer }} style={[styles.flyer, { height: flyerHeight }]} contentFit="contain" transition={150} />
+            </Pressable>
           ) : (
             <View style={[styles.cover, { backgroundColor: cat.color }]}>
               <Title size={30} style={{ color: colors.paper, textAlign: "center" }}>
@@ -217,11 +222,16 @@ export default function EventScreen() {
             </View>
 
             <Card style={styles.organizer}>
-              <View style={{ flex: 1 }}>
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={() => router.push({ pathname: "/organizer/[id]", params: { id: event.organizerId } })}
+                accessibilityRole="link"
+                accessibilityLabel={`Organized by ${event.organizer.name}. See their page`}
+              >
                 <Muted style={{ fontSize: 12 }}>Organized by</Muted>
-                <Text style={{ fontFamily: fonts.semibold, fontSize: 16 }}>{event.organizer.name}</Text>
-              </View>
-              {savedKnown ? (
+                <Text style={styles.organizerName}>{event.organizer.name}</Text>
+              </Pressable>
+              {user?.id !== event.organizerId ? (
                 <Button
                   title={following ? "Following" : "Follow"}
                   variant={following ? "secondary" : "primary"}
@@ -232,7 +242,7 @@ export default function EventScreen() {
                 />
               ) : null}
             </Card>
-            {savedKnown && !following ? (
+            {!following && user?.id !== event.organizerId ? (
               <Muted style={{ fontSize: 13, marginTop: -space.sm }}>Follow to get an email when they publish a new event.</Muted>
             ) : null}
 
@@ -250,7 +260,7 @@ export default function EventScreen() {
                 {event.ticketTypes.map((t) => (
                   <TicketOption key={t.id} ticket={t} selected={t.id === selected} onSelect={() => setSelected(t.id)} />
                 ))}
-                {paidTicket ? (
+                {paidTicket && user ? (
                   quote ? (
                     <View style={styles.promoApplied}>
                       <Ionicons name="checkmark-circle" size={18} color={colors.accent} />
@@ -311,10 +321,18 @@ export default function EventScreen() {
               </View>
               <QuantityPicker value={qty} max={maxQty} onChange={setQuantity} />
             </View>
-            <Button title={ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} disabled={promoBusy} />
+            <Button title={!user ? "Log in to get tickets" : ticket.priceKobo === 0 ? "Get tickets" : "Pay securely"} onPress={buy} loading={buying} disabled={promoBusy} />
           </View>
         ) : null}
       </KeyboardAvoidingView>
+      {flyer ? (
+        <Modal visible={bigFlyer} animationType="fade" onRequestClose={() => setBigFlyer(false)} statusBarTranslucent navigationBarTranslucent>
+          <Pressable style={styles.bigFlyer} onPress={() => setBigFlyer(false)} accessibilityRole="button" accessibilityLabel="Close flyer">
+            <Image source={{ uri: flyer }} style={{ flex: 1 }} contentFit="contain" />
+            <Text style={styles.bigFlyerHint}>Tap anywhere to close</Text>
+          </Pressable>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -360,6 +378,10 @@ function TicketOption({ ticket, selected, onSelect }: { ticket: TicketType; sele
 }
 
 const styles = StyleSheet.create({
+  headerButtons: { flexDirection: "row", alignItems: "center", gap: space.lg, paddingRight: Platform.OS === "ios" ? 0 : space.sm },
+  organizerName: { fontFamily: fonts.semibold, fontSize: 16, textDecorationLine: "underline", textDecorationColor: colors.line },
+  bigFlyer: { flex: 1, backgroundColor: colors.ink, paddingVertical: 48 },
+  bigFlyerHint: { color: colors.sand, textAlign: "center", fontSize: 13, marginTop: space.md },
   flyer: { width: "100%", backgroundColor: colors.ink },
   cover: { width: "100%", aspectRatio: 4 / 3, alignItems: "center", justifyContent: "center", padding: space.xl },
   body: { padding: space.lg, gap: space.lg },

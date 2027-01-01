@@ -7,7 +7,7 @@ import { openOutside, WebPage } from "../components/WebPage";
 import { EmptyState } from "../components/ui";
 import { useAuth } from "../context/auth";
 import { API_URL } from "../lib/config";
-import { appScreen, isOurSite, opensInApp, splitUrl } from "../lib/links";
+import { appScreen, isOurSite, needsLogin, opensInApp, splitUrl } from "../lib/links";
 
 /**
  * Hides the website's own header, footer and tab bar (the app has its own), and makes its links load normally so
@@ -36,7 +36,7 @@ export default function WebScreen() {
   const { user } = useAuth();
   const headerHeight = useHeaderHeight();
 
-  if (!path) return <Redirect href={user ? "/" : "/login"} />;
+  if (!path) return <Redirect href="/" />;
   if (!opensInApp(path)) return <EmptyState title="Page not found" body="This page can't be opened in the app." />;
 
   const onOpen = (url: string) => {
@@ -52,8 +52,9 @@ export default function WebScreen() {
       return false;
     }
     const screen = appScreen(url);
-    if (!user) router.back(); // to the log in and sign up screens
-    else if (screen) router.push(screen);
+    if (screen === "/login" || screen === "/signup") {
+      if (!user) router.push(screen);
+    } else if (screen) router.push(!user && needsLogin(screen) ? "/login" : screen);
     else void WebBrowser.openBrowserAsync(url);
     return false;
   };

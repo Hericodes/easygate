@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AppState, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bell } from "../../components/Bell";
+import { useAuth } from "../../context/auth";
 import { api } from "../../lib/api";
 import { checkUnread } from "../../lib/notifications";
 import { colors, fonts } from "../../theme";
@@ -18,10 +19,14 @@ const icon =
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  const userId = useAuth().user?.id;
+  const signedIn = userId !== undefined;
   // The Scan tab appears only for organizers and door staff with events to scan.
   const [canScan, setCanScan] = useState(false);
 
   useEffect(() => {
+    setCanScan(false);
+    if (!signedIn) return;
     const check = () =>
       api
         .scanEvents()
@@ -37,7 +42,7 @@ export default function TabsLayout() {
       void checkUnread();
     });
     return () => sub.remove();
-  }, []);
+  }, [signedIn, userId]);
 
   return (
     <Tabs
@@ -46,7 +51,7 @@ export default function TabsLayout() {
         headerShadowVisible: false,
         headerTitleStyle: { fontFamily: fonts.display, fontSize: 20, color: colors.ink },
         headerTitleAlign: "left",
-        headerRight: () => <Bell />,
+        headerRight: () => (signedIn ? <Bell /> : null),
         sceneStyle: { backgroundColor: colors.page },
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.muted,

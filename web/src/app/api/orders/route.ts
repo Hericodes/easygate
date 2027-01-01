@@ -6,6 +6,7 @@ import { handleError, jsonError } from "@/lib/api";
 import { createOrder } from "@/lib/tickets";
 import { startCheckout } from "@/lib/checkout";
 import { getOrderHistory } from "@/lib/order-history";
+import { canAskForRefund } from "@/lib/refund-requests";
 import { sendOrderReceipt } from "@/lib/notify";
 import { later } from "@/lib/later";
 import { REF_COOKIE, readRefCookie } from "@/lib/tracking";
@@ -15,7 +16,11 @@ import { enforce } from "@/lib/rate-limit";
 export async function GET() {
   const user = await getCurrentUser();
   if (!user) return jsonError("Log in first", 401);
-  return NextResponse.json(await getOrderHistory(user.id));
+  const { orders, summary } = await getOrderHistory(user.id);
+  return NextResponse.json({
+    orders: orders.map((o) => ({ ...o, canAskForRefund: canAskForRefund(o).ok })),
+    summary,
+  });
 }
 
 const schema = z.object({

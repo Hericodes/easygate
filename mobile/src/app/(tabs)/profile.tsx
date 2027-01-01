@@ -1,12 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image } from "expo-image";
 import { Link, useFocusEffect, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Avatar } from "../../components/Avatar";
+import { SignInPrompt } from "../../components/SignInPrompt";
 import { Button, Card, Muted, Notice, Text, Title } from "../../components/ui";
 import { useAuth } from "../../context/auth";
 import { api, errorMessage } from "../../lib/api";
-import { absoluteUrl, API_URL } from "../../lib/config";
+import { API_URL } from "../../lib/config";
 import { pendingScanCount } from "../../lib/offline-scan";
 import { colors, fonts, space } from "../../theme";
 
@@ -19,6 +20,7 @@ const ROLE_LABEL: Record<string, string> = {
 
 export default function ProfileScreen() {
   const { user, refreshUser, signOut } = useAuth();
+  const signedIn = Boolean(user);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [sending, setSending] = useState(false);
@@ -36,12 +38,17 @@ export default function ProfileScreen() {
   // Re-check on every visit, e.g. after confirming the email in another app.
   useFocusEffect(
     useCallback(() => {
-      void refresh();
-    }, [refresh]),
+      if (signedIn) void refresh();
+    }, [signedIn, refresh]),
   );
 
-  if (!user) return null;
-  const avatar = absoluteUrl(user.avatarUrl);
+  if (!user) {
+    return (
+      <SignInPrompt title="Join Look4Event" body="Log in to buy tickets, save events and manage your account.">
+        <AboutLinks />
+      </SignInPrompt>
+    );
+  }
   const unverified = Boolean(user.id) && !user.emailVerifiedAt;
 
   const resend = async () => {
@@ -92,15 +99,7 @@ export default function ProfileScreen() {
       {offline ? <Notice tone="warning">You're offline. Some details may be out of date.</Notice> : null}
 
       <View style={styles.header}>
-        {avatar ? (
-          <Image source={{ uri: avatar }} style={styles.avatar} />
-        ) : (
-          <View style={[styles.avatar, styles.initial]}>
-            <Title size={28} style={{ color: colors.brandDark }}>
-              {(user.name || "?").charAt(0).toUpperCase()}
-            </Title>
-          </View>
-        )}
+        <Avatar name={user.name} url={user.avatarUrl} />
         <View style={{ flex: 1, gap: 2 }}>
           <Title size={22}>{user.name || "Your profile"}</Title>
           <Muted>{user.email}</Muted>
@@ -130,17 +129,12 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      <Card style={{ padding: 0 }}>
-        <Row href={page("/help", "Help")} icon="help-circle-outline" label="Help & contact" />
-        <Row href={page("/refunds", "Refund policy")} icon="return-down-back-outline" label="Refund policy" />
-        <Row href={page("/terms", "Terms")} icon="document-text-outline" label="Terms" />
-        <Row href={page("/privacy", "Privacy")} icon="shield-checkmark-outline" label="Privacy" last />
-      </Card>
+      <AboutLinks />
 
       <Button title="Log out" variant="danger" onPress={logOut} />
 
       <Muted style={{ textAlign: "center", fontSize: 12 }}>
-        Profile photos and other organizer tools are on the website: {API_URL.replace(/^https?:\/\//, "")}
+        Creating and managing events is on the website: {API_URL.replace(/^https?:\/\//, "")}
       </Muted>
     </ScrollView>
   );
@@ -148,6 +142,18 @@ export default function ProfileScreen() {
 
 /** A page of the website, shown inside the app. */
 const page = (path: string, title: string): Href => ({ pathname: "/web", params: { path, title } });
+
+/** Help and the legal pages, with or without an account. */
+function AboutLinks() {
+  return (
+    <Card style={{ padding: 0 }}>
+      <Row href={page("/help", "Help")} icon="help-circle-outline" label="Help & contact" />
+      <Row href={page("/refunds", "Refund policy")} icon="return-down-back-outline" label="Refund policy" />
+      <Row href={page("/terms", "Terms")} icon="document-text-outline" label="Terms" />
+      <Row href={page("/privacy", "Privacy")} icon="shield-checkmark-outline" label="Privacy" last />
+    </Card>
+  );
+}
 
 /** A menu row. Its style must be one flat object: Link drops style arrays and functions on its child. */
 function Row({ href, icon, label, last }: { href: Href; icon: React.ComponentProps<typeof Ionicons>["name"]; label: string; last?: boolean }) {
@@ -164,8 +170,6 @@ function Row({ href, icon, label, last }: { href: Href; icon: React.ComponentPro
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: space.lg },
-  avatar: { width: 72, height: 72, borderRadius: 36 },
-  initial: { backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg },
   rowBorder: { borderBottomWidth: 1, borderBottomColor: colors.line },
 });

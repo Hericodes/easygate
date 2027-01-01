@@ -64,14 +64,18 @@ function RootStack({ introChecking }: { introChecking: boolean }) {
         contentStyle: { backgroundColor: colors.page },
       }}
     >
+      {/* Open to everyone: browsing events doesn't need an account. Tabs first, so they're the first screen. */}
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="event/[slug]" options={{ title: "" }} />
+      <Stack.Screen name="organizer/[id]" options={{ title: "Organizer" }} />
+      <Stack.Screen name="web" options={{ title: "" }} />
+      {/* Logging in removes these, which brings people back to the page they were on. */}
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="login" options={{ title: "Log in" }} />
         <Stack.Screen name="signup" options={{ title: "Create an account" }} />
         <Stack.Screen name="forgot-password" options={{ title: "Reset your password" }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="event/[slug]" options={{ title: "" }} />
         <Stack.Screen name="payment/[reference]" options={{ title: "Payment", gestureEnabled: false }} />
         <Stack.Screen name="ticket/[code]" options={{ title: "Your ticket" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
@@ -80,11 +84,6 @@ function RootStack({ introChecking }: { introChecking: boolean }) {
         <Stack.Screen name="edit-profile" options={{ title: "Edit profile" }} />
         <Stack.Screen name="change-password" options={{ title: "Change password" }} />
         <Stack.Screen name="scanner/[eventId]" options={{ title: "Scan tickets" }} />
-      </Stack.Protected>
-      {/* Help, Terms and guest pages: open to everyone. Kept in a group like the others, because a screen outside
-          any group becomes the first one people see. */}
-      <Stack.Protected guard>
-        <Stack.Screen name="web" options={{ title: "" }} />
       </Stack.Protected>
     </Stack>
   );

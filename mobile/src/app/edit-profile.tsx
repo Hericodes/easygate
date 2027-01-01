@@ -2,7 +2,8 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 import { FormScreen } from "../components/FormScreen";
-import { Button, Field, Muted, Notice } from "../components/ui";
+import { PhotoPicker } from "../components/PhotoPicker";
+import { Button, Field, Notice } from "../components/ui";
 import { useAuth } from "../context/auth";
 import { api, errorMessage } from "../lib/api";
 
@@ -12,6 +13,7 @@ export default function EditProfileScreen() {
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [phone, setPhone] = useState(user?.phone ?? "");
+  const [bio, setBio] = useState(user?.bio ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -21,7 +23,7 @@ export default function EditProfileScreen() {
     setBusy(true);
     setError(null);
     try {
-      const { user: updated } = await api.updateAccount({ name: name.trim(), email: email.trim(), phone: phone.trim() });
+      const { user: updated } = await api.updateAccount({ name: name.trim(), email: email.trim(), phone: phone.trim(), bio: bio.trim() });
       setUser({ ...user, ...updated });
       const emailChanged = updated.email !== user.email;
       if (emailChanged) {
@@ -37,6 +39,7 @@ export default function EditProfileScreen() {
 
   return (
     <FormScreen>
+      <PhotoPicker />
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Field label="Name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" />
       <Field
@@ -58,8 +61,16 @@ export default function EditProfileScreen() {
         placeholder="0803 123 4567"
         hint="Organizers may use it to reach you about an event. Leave it empty to remove it."
       />
+      <Field
+        label="About you (optional)"
+        value={bio}
+        onChangeText={setBio}
+        multiline
+        maxLength={300}
+        hint="If you host events, this shows on your organizer page."
+        style={{ minHeight: 90, paddingVertical: 12, textAlignVertical: "top" }}
+      />
       <Button title="Save changes" onPress={save} loading={busy} />
-      <Muted style={{ fontSize: 13 }}>To change your profile photo, campus or bio, use the Look4Event website.</Muted>
     </FormScreen>
   );
 }

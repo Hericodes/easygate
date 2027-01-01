@@ -1,7 +1,9 @@
-import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { Badge, Card, EmptyState, ErrorState, Loading, Muted, Text, Title } from "../components/ui";
+import { useState } from "react";
+import { Alert, FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { RefundAsk } from "../components/RefundAsk";
+import { Badge, Button, Card, EmptyState, ErrorState, Loading, Muted, Text, Title } from "../components/ui";
 import { useApi } from "../hooks/useApi";
-import { api } from "../lib/api";
+import { api, errorMessage } from "../lib/api";
 import { eventDate, money, plural, shortDate } from "../lib/format";
 import type { OrderStatus } from "../lib/types";
 import { colors, fonts, space } from "../theme";
@@ -28,6 +30,8 @@ export default function OrdersScreen() {
       data={orders}
       keyExtractor={(o) => o.id}
       contentContainerStyle={{ padding: space.lg, gap: space.md, flexGrow: 1 }}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       ListHeaderComponent={
         summary && orders.length ? (
           <View style={styles.stats}>
@@ -55,6 +59,14 @@ export default function OrdersScreen() {
               <Badge label={s.label} tone={s.tone} />
               <Muted style={{ fontSize: 12 }}>Ordered {shortDate(o.createdAt)}</Muted>
             </View>
+            {o.status === "PENDING" ? <CheckPayment reference={o.reference} onChecked={reload} /> : null}
+            {o.status === "PAID" && o.refundAskStatus === "PENDING" ? (
+              <Muted style={{ fontSize: 13 }}>You asked for a refund. We'll email you our answer; your tickets keep working until then.</Muted>
+            ) : null}
+            {o.status === "PAID" && o.refundAskStatus === "DECLINED" ? (
+              <Muted style={{ fontSize: 13 }}>Your refund request was declined{o.refundAskNote ? `: ${o.refundAskNote}` : "."}</Muted>
+            ) : null}
+            {o.canAskForRefund ? <RefundAsk reference={o.reference} amountKobo={o.amountKobo} onSent={reload} /> : null}
             {o.refundReason ? <Muted style={{ fontSize: 13 }}>{o.refundReason}</Muted> : null}
             <Muted style={{ fontSize: 11 }} selectable>
               Ref {o.reference}
@@ -65,6 +77,23 @@ export default function OrdersScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.brand} />}
     />
   );
+}
+
+/** Charged but no ticket? Checks an unfinished payment again. */
+function CheckPayment({ reference, onChecked }: { reference: string; onChecked: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    try {
+      await api.checkPayment(reference);
+      await onChecked();
+    } catch (err) {
+      Alert.alert("Couldn't check the payment", errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <Button title="Check payment" variant="secondary" onPress={check} loading={busy} style={{ minHeight: 40, marginTop: space.xs }} />;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

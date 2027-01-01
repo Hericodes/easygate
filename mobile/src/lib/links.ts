@@ -30,6 +30,9 @@ export function appScreen(href: string): Href | null {
   if (path === "/account") return "/profile";
   if (path === "/notifications") return "/notifications";
   if (path === "/organizer/payouts") return "/earnings";
+  if (path === "/login") return "/login";
+  if (path === "/signup") return "/signup";
+  if (section === "organizers" && id && id !== "apply" && !more) return { pathname: "/organizer/[id]", params: { id } };
   if (section === "tickets" && id && !more) return { pathname: "/ticket/[code]", params: { code: id } };
   if (section === "events" && id && !more) return { pathname: "/event/[slug]", params: { slug: id } };
   if (section === "organizer" && id === "events" && more && path.endsWith("/scan")) {
@@ -37,6 +40,12 @@ export function appScreen(href: string): Href | null {
   }
   return null;
 }
+
+/** Screens that exist only for signed-in people (the tabs explain themselves when signed out). */
+export const needsLogin = (screen: Href) => {
+  const name = typeof screen === "string" ? screen : screen.pathname;
+  return /^\/(orders|notifications|earnings|ticket\/|scanner\/)/.test(name);
+};
 
 /** Website pages that work inside the app: they don't need the website's own login. */
 export const opensInApp = (path: string) => /^\/(help|terms|privacy|refunds|about)\/?$/.test(path) || /^\/guest\/[^/]+\/?$/.test(path);

@@ -4,8 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, isVerifiedOrganizer } from "@/lib/auth";
-import { upcomingWhere } from "@/lib/events";
-import { publicCached } from "@/lib/public-cache";
+import { organizerById, organizerEvents } from "@/lib/organizer-profile";
 import Avatar from "@/components/Avatar";
 import EmptyState from "@/components/EmptyState";
 import EventGrid from "@/components/EventGrid";
@@ -14,40 +13,7 @@ import { BadgeCheckIcon, CalendarIcon, ChevronLeftIcon } from "@/components/icon
 
 export const dynamic = "force-dynamic";
 
-// Saved copies, thrown away whenever the organiser, their events or their followers change (see public-cache.ts).
-const organizerById = publicCached(
-  (id: string) =>
-    prisma.user.findFirst({
-      where: { id, role: { in: ["ORGANIZER", "ADMIN", "SUPER_ADMIN"] } },
-      select: {
-        id: true,
-        name: true,
-        bio: true,
-        avatarUrl: true,
-        createdAt: true,
-        role: true,
-        organizerVerifiedAt: true,
-        _count: { select: { followers: true } },
-        applications: { where: { status: "APPROVED" }, orderBy: { reviewedAt: "desc" }, take: 1, select: { orgName: true } },
-      },
-    }),
-  "organizer",
-);
 const getOrganizer = cache((id: string) => organizerById(id));
-
-const organizerEvents = publicCached(
-  (id: string) =>
-    Promise.all([
-      prisma.event.findMany({
-        where: upcomingWhere({ organizerId: id }),
-        orderBy: { startsAt: "asc" },
-        take: 24,
-        include: { ticketTypes: { select: { priceKobo: true, quantity: true, sold: true, held: true } } },
-      }),
-      prisma.event.count({ where: { organizerId: id, status: "APPROVED", cancelledAt: null, access: { not: "PRIVATE" } } }),
-    ]),
-  "organizerEvents",
-);
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const o = await getOrganizer((await params).id);
