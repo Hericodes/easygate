@@ -1,0 +1,32 @@
+# What "eas build" uploads: only the phone app. EAS reads this file instead of every .gitignore.
+# Keep it. On Windows, EAS doesn't apply the .gitignore files inside web/ and mobile/, so without this it also
+# uploads web/.env, web/.env.local and the website's build files.
+/*
+!/mobile
+
+# Settings files never leave this computer (the app's own settings are in mobile/eas.json).
+.env
+.env.*
+!.env.example
+
+# The same as mobile/.gitignore
+node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/mobile/ios
+/mobile/android
+/mobile/.kotlin
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+.DS_Store
